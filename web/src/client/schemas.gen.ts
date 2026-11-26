@@ -4473,6 +4473,11 @@ export const LibraryCreateRequestSchema = {
             title: 'Allow Metadata Trailer Only',
             default: false
         },
+        root_media_protects_subdirs: {
+            type: 'boolean',
+            title: 'Root Media Protects Subdirs',
+            default: true
+        },
         scan: {
             type: 'boolean',
             title: 'Scan',
@@ -4716,6 +4721,10 @@ export const LibraryResponseSchema = {
         allow_metadata_trailer_only: {
             type: 'boolean',
             title: 'Allow Metadata Trailer Only'
+        },
+        root_media_protects_subdirs: {
+            type: 'boolean',
+            title: 'Root Media Protects Subdirs'
         }
     },
     type: 'object',
@@ -4736,7 +4745,8 @@ export const LibraryResponseSchema = {
         'trailer_pattern',
         'blacklist_patterns',
         'min_file_size',
-        'allow_metadata_trailer_only'
+        'allow_metadata_trailer_only',
+        'root_media_protects_subdirs'
     ],
     title: 'LibraryResponse'
 } as const;
@@ -5058,6 +5068,17 @@ export const LibraryUpdateRequestSchema = {
                 }
             ],
             title: 'Allow Metadata Trailer Only'
+        },
+        root_media_protects_subdirs: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Root Media Protects Subdirs'
         }
     },
     type: 'object',

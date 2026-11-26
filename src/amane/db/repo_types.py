@@ -354,6 +354,7 @@ class LibraryUpdates(TypedDict, total=False):
     blacklist_patterns: list[str]
     min_file_size: int
     allow_metadata_trailer_only: bool
+    root_media_protects_subdirs: bool
 
 
 class ScheduleUpdates(TypedDict, total=False):

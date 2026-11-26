@@ -121,3 +121,36 @@ def test_allow_metadata_trailer_only_migration(tmp_path: Path) -> None:
         assert "allow_metadata_trailer_only" not in cols
     finally:
         conn.close()
+
+
+def test_root_media_protects_subdirs_migration(tmp_path: Path) -> None:
+    """库级边界开关可从 E0.29.1 升级并回滚, 默认值为 true."""
+    db_path = tmp_path / "library-boundary.db"
+    cfg: Config = alembic_config(db_path)
+    previous = "240c841b3619"
+    target = "16f5f16906e2"
+
+    command.upgrade(cfg, previous)
+    conn = sqlite3.connect(db_path)
+    try:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(libraries)")}
+        assert "root_media_protects_subdirs" not in cols
+    finally:
+        conn.close()
+
+    command.upgrade(cfg, target)
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = {row[1]: row for row in conn.execute("PRAGMA table_info(libraries)")}
+        assert "root_media_protects_subdirs" in rows
+        assert str(rows["root_media_protects_subdirs"][4]).strip("'").lower() in {"1", "true"}
+    finally:
+        conn.close()
+
+    command.downgrade(cfg, previous)
+    conn = sqlite3.connect(db_path)
+    try:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(libraries)")}
+        assert "root_media_protects_subdirs" not in cols
+    finally:
+        conn.close()

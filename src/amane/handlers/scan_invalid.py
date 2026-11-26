@@ -70,6 +70,7 @@ class ScanInvalidHandler(TaskHandler[ScanInvalidPayload, ScanInvalidResult]):
                 allow_metadata_trailer_only=library.allow_metadata_trailer_only,
                 min_file_size=library.min_file_size,
                 blacklist_patterns=library.blacklist_patterns,
+                root_media_protects_subdirs=library.root_media_protects_subdirs,
             ),
         )
         self._inventory_store.put(inventory)

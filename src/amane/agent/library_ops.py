@@ -43,6 +43,7 @@ _LIBRARY_UPDATE_KEYS = frozenset(
         "blacklist_patterns",
         "min_file_size",
         "allow_metadata_trailer_only",
+        "root_media_protects_subdirs",
     }
 )
 

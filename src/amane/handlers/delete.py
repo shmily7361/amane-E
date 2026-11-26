@@ -210,6 +210,7 @@ class DeleteHandler(TaskHandler[DeletePayload, DeleteResult]):
             allow_metadata_trailer_only=library.allow_metadata_trailer_only,
             min_file_size=library.min_file_size,
             blacklist_patterns=library.blacklist_patterns,
+            root_media_protects_subdirs=library.root_media_protects_subdirs,
         )
 
     async def _delete_index_rows(self, library_id: int, targets: Sequence[Path]) -> int:
@@ -309,13 +310,16 @@ class _MediaProbe:
         条目全部拒绝.
         """
         scope = self.orphan_scan.scope_dir
+        root = self.orphan_scan.library_root
+        check_root = self.orphan_scan.root_media_protects_subdirs
         current = directory
         while True:
-            facts = self.level(current)
-            if facts.unreadable is not None:
-                return facts.unreadable
-            if facts.has_media:
-                return "目录的祖先里出现了媒体"
+            if current != root or check_root:
+                facts = self.level(current)
+                if facts.unreadable is not None:
+                    return facts.unreadable
+                if facts.has_media:
+                    return "目录的祖先里出现了媒体"
             if current == scope or current.parent == current:
                 return None
             current = current.parent

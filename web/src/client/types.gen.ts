@@ -2216,6 +2216,10 @@ export type LibraryCreateRequest = {
      */
     allow_metadata_trailer_only?: boolean;
     /**
+     * Root Media Protects Subdirs
+     */
+    root_media_protects_subdirs?: boolean;
+    /**
      * Scan
      */
     scan?: boolean;
@@ -2346,6 +2350,10 @@ export type LibraryResponse = {
      * Allow Metadata Trailer Only
      */
     allow_metadata_trailer_only: boolean;
+    /**
+     * Root Media Protects Subdirs
+     */
+    root_media_protects_subdirs: boolean;
 };
 
 /**
@@ -2452,6 +2460,10 @@ export type LibraryUpdateRequest = {
      * Allow Metadata Trailer Only
      */
     allow_metadata_trailer_only?: boolean | null;
+    /**
+     * Root Media Protects Subdirs
+     */
+    root_media_protects_subdirs?: boolean | null;
 };
 
 /**

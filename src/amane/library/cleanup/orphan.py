@@ -136,6 +136,7 @@ class OrphanScan:
     allow_metadata_trailer_only: bool = False
     min_file_size: int = 0
     blacklist_patterns: tuple[str, ...] = ()
+    root_media_protects_subdirs: bool = True
 
     @classmethod
     def from_library(
@@ -150,6 +151,7 @@ class OrphanScan:
         allow_metadata_trailer_only: bool = False,
         min_file_size: int = 0,
         blacklist_patterns: Sequence[str] = (),
+        root_media_protects_subdirs: bool = True,
     ) -> OrphanScan:
         """字幕取库设置与默认值的并集: 清空它表示关闭字幕发现, 不代表 `.srt` 不再是附属文件."""
         merged = tuple(dict.fromkeys([*subtitle_extensions, *DEFAULT_SUBTITLE_EXTENSIONS]))
@@ -163,6 +165,7 @@ class OrphanScan:
             allow_metadata_trailer_only=allow_metadata_trailer_only,
             min_file_size=min_file_size,
             blacklist_patterns=tuple(blacklist_patterns),
+            root_media_protects_subdirs=root_media_protects_subdirs,
         )
 
     @property

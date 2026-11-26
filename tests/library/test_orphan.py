@@ -40,6 +40,7 @@ def _orphan_scan(
     allow_metadata_trailer_only: bool = False,
     min_file_size: int = 0,
     blacklist: list[str] | None = None,
+    root_media_protects_subdirs: bool = True,
 ) -> OrphanScan:
     return OrphanScan.from_library(
         library_root=lib,
@@ -51,6 +52,7 @@ def _orphan_scan(
         allow_metadata_trailer_only=allow_metadata_trailer_only,
         min_file_size=min_file_size,
         blacklist_patterns=blacklist or [],
+        root_media_protects_subdirs=root_media_protects_subdirs,
     )
 
 
@@ -73,6 +75,7 @@ def _scan(
     orphan: bool = True,
     allow_metadata_trailer_only: bool = False,
     min_file_size: int = 0,
+    root_media_protects_subdirs: bool = True,
     now: float = _NOW,
 ) -> CleanupInventory:
     scope_dir = scope or lib
@@ -97,6 +100,7 @@ def _scan(
             allow_metadata_trailer_only=allow_metadata_trailer_only,
             min_file_size=min_file_size,
             blacklist=blacklist,
+            root_media_protects_subdirs=root_media_protects_subdirs,
         )
         if orphan
         else None,
@@ -218,6 +222,26 @@ class TestOrphanVerdict:
         _touch(lib / "old" / "NSFS-039.nfo")
 
         assert _reasons(_scan(lib), lib) == {}
+
+    def test_root_media_does_not_protect_subdirs_when_disabled(self, tmp_path: Path) -> None:
+        """关闭边界开关后, 根目录平铺视频与子目录相互独立."""
+        lib = tmp_path / "lib"
+        _touch(lib / "NSFS-001.mp4")
+        _touch(lib / "old" / "NSFS-039.nfo")
+
+        assert _reasons(_scan(lib, root_media_protects_subdirs=False), lib) == {
+            "old": InventoryReason.ORPHAN,
+            "old/NSFS-039.nfo": InventoryReason.ORPHAN,
+        }
+
+    def test_deeper_parent_media_still_protects_its_subdirs(self, tmp_path: Path) -> None:
+        """只放开库根这一层; 子目录里的正片仍保护自己的 extrafanart."""
+        lib = tmp_path / "lib"
+        _touch(lib / "NSFS-001.mp4")
+        _touch(lib / "movie" / "NSFS-039.mp4")
+        _touch(lib / "movie" / "extrafanart" / "1.jpg")
+
+        assert _reasons(_scan(lib, root_media_protects_subdirs=False), lib) == {}
 
     def test_trailer_only_directory_is_orphan_by_default(self, tmp_path: Path) -> None:
         """默认不允许元数据/预告片独立存在: 只含预告片的目录按残留目录清理."""

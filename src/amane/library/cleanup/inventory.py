@@ -504,14 +504,21 @@ def _walk(
         newest_mtime=level_newest_mtime,
         companions=tuple(companions),
     )
-    ancestor_has_media = ancestor_has_media or level_media
+    child_ancestor_has_media = ancestor_has_media or level_media
+    if (
+        orphan_scan is not None
+        and not orphan_scan.root_media_protects_subdirs
+        and directory == orphan_scan.library_root
+    ):
+        # 根目录平铺视频的库里, 子目录是独立影视文件夹; 根层视频不向它们传递保护.
+        child_ancestor_has_media = False
     for path, child_stat in subdirs:
         sub = _record_dir(
             path,
             state=state,
             scan=scan,
             recursive=recursive,
-            ancestor_has_media=ancestor_has_media,
+            ancestor_has_media=child_ancestor_has_media,
             directory_mtime=child_stat.st_mtime,
         )
         if sub is None:

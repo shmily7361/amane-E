@@ -468,6 +468,8 @@ class Library(SQLModel, table=True):
     """
     allow_metadata_trailer_only: bool = Field(default=False, nullable=False)
     """允许只有元数据/预告片的目录独立存在; 关闭时这类目录按残留目录清理."""
+    root_media_protects_subdirs: bool = Field(default=True, nullable=False)
+    """库根目录中的视频是否保护同级子目录; 关闭后子目录按独立影视文件夹判定."""
 
 
 class Schedule(SQLModel, table=True):

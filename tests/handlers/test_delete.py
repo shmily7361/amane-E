@@ -347,6 +347,7 @@ def _orphan_scan(
     allow_metadata_trailer_only: bool = False,
     min_file_size: int = 0,
     blacklist_patterns: list[str] | None = None,
+    root_media_protects_subdirs: bool = True,
 ) -> OrphanScan:
     return OrphanScan.from_library(
         library_root=root,
@@ -358,6 +359,7 @@ def _orphan_scan(
         allow_metadata_trailer_only=allow_metadata_trailer_only,
         min_file_size=min_file_size,
         blacklist_patterns=blacklist_patterns or [],
+        root_media_protects_subdirs=root_media_protects_subdirs,
     )
 
 
@@ -828,6 +830,18 @@ def test_media_probe_reports_ancestor_and_level_reason(tmp_path: Path) -> None:
     (old / "NSFS-039.mp4.part").write_bytes(b"x")
 
     assert delete_module._MediaProbe(orphan_scan=orphan_scan).level_refusal(old) == "本层出现了下载进度"
+
+
+def test_media_probe_ignores_root_media_when_boundary_disabled(tmp_path: Path) -> None:
+    """扫描与删除前复验同口径: 关闭后根目录视频不再否决子目录条目."""
+    lib_root = tmp_path / "lib"
+    old = lib_root / "old"
+    old.mkdir(parents=True)
+    (old / "NSFS-039.nfo").write_bytes(b"x")
+    (lib_root / "NSFS-001.mp4").write_bytes(b"x")
+    orphan_scan = _orphan_scan(lib_root, root_media_protects_subdirs=False)
+
+    assert delete_module._MediaProbe(orphan_scan=orphan_scan).ancestor_refusal(old) is None
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 无 POSIX 权限位")

@@ -100,6 +100,7 @@ export interface LibraryFormState {
   blacklist_patterns: string;
   min_file_size: number;
   allow_metadata_trailer_only: boolean;
+  root_media_protects_subdirs: boolean;
   subtitle_extensions: string;
   video_template: string;
   thumb_template: string;
@@ -134,6 +135,7 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
     blacklist_patterns: "",
     min_file_size: 0,
     allow_metadata_trailer_only: false,
+    root_media_protects_subdirs: true,
     subtitle_extensions: (
       schema?.subtitle_extensions_default ?? [".srt", ".ass", ".ssa", ".vtt", ".sub"]
     ).join(", "),
@@ -170,6 +172,7 @@ export function libraryFormFromResponse(lib: LibraryResponse): LibraryFormState 
     blacklist_patterns: lib.blacklist_patterns?.join("\n") ?? "",
     min_file_size: lib.min_file_size ?? 0,
     allow_metadata_trailer_only: lib.allow_metadata_trailer_only,
+    root_media_protects_subdirs: lib.root_media_protects_subdirs,
     subtitle_extensions: lib.subtitle_extensions?.join(", ") ?? "",
     video_template: lib.video_template,
     thumb_template: lib.thumb_template ?? "",
@@ -219,6 +222,7 @@ function libraryFormValues(form: LibraryFormState): Record<string, unknown> {
     blacklist_patterns: parseBlacklistPatterns(form.blacklist_patterns),
     min_file_size: form.min_file_size,
     allow_metadata_trailer_only: form.allow_metadata_trailer_only,
+    root_media_protects_subdirs: form.root_media_protects_subdirs,
     subtitle_extensions: parseLibraryPatterns(form.subtitle_extensions),
     video_template: form.video_template.trim(),
     thumb_template: form.thumb_template.trim(),
@@ -386,6 +390,14 @@ export function LibraryFormFields({ value, onChange, showCreateOnly }: LibraryFo
           checked={value.allow_metadata_trailer_only}
           onChange={(e) =>
             onChange({ ...value, allow_metadata_trailer_only: e.currentTarget.checked })
+          }
+        />
+        <Checkbox
+          label={t("fieldRootMediaProtectsSubdirs")}
+          description={t("fieldRootMediaProtectsSubdirsHint")}
+          checked={value.root_media_protects_subdirs}
+          onChange={(e) =>
+            onChange({ ...value, root_media_protects_subdirs: e.currentTarget.checked })
           }
         />
         <div className={classes.alignedRow}>
