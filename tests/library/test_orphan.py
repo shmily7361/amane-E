@@ -28,6 +28,7 @@ from amane.library import (
     scan_inventory,
 )
 from amane.library.cleanup import inventory as inventory_module
+from amane.library.cleanup import sidecars as sidecars_module
 from amane.organize.path_templates import (
     NFO_TEMPLATE_DEFAULT,
     SUBTITLE_TEMPLATE_DEFAULT,
@@ -426,6 +427,61 @@ class TestOrphanSidecars:
         assert templates.nfo == NFO_TEMPLATE_DEFAULT
         assert templates.subtitle_extensions == (".srt",)
 
+    def test_template_failure_keeps_all_sidecars(self, tmp_path: Path, monkeypatch) -> None:
+        """P0 回归: 预演不可信时保守保留, 不能把整目录附属文件判成孤立."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        for name in ("ABC-123.nfo", "poster.jpg", "ABC-123.srt"):
+            _touch(lib / "old" / name, size=2048)
+
+        def _fail(self, video: Path, library_root: Path) -> frozenset[Path] | None:
+            return None
+
+        monkeypatch.setattr(SidecarTemplateSet, "expected_paths", _fail)
+
+        assert _reasons(_scan(lib), lib) == {}
+
+    def test_parse_failure_does_not_abort_scan(self, tmp_path: Path, monkeypatch) -> None:
+        """P1 回归: 解析异常只让本次预演不可信, 扫描照常完成."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123.nfo", size=2048)
+
+        def _broken(video: Path) -> object:
+            raise RuntimeError("simulated parse failure")
+
+        monkeypatch.setattr(sidecars_module, "parse_file_info", _broken)
+
+        assert _reasons(_scan(lib), lib) == {}
+
+    def test_no_candidate_skips_preview(self, tmp_path: Path, monkeypatch) -> None:
+        """P1 回归: 没有附属文件的目录不调用预演."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        calls: list[Path] = []
+        original = SidecarTemplateSet.expected_paths
+
+        def _count(self, video: Path, library_root: Path) -> frozenset[Path] | None:
+            calls.append(video)
+            return original(self, video, library_root)
+
+        monkeypatch.setattr(SidecarTemplateSet, "expected_paths", _count)
+
+        assert _reasons(_scan(lib), lib) == {}
+        assert calls == []
+
+    def test_preview_uses_landing_name_not_disk_name(self, tmp_path: Path) -> None:
+        """P1 回归: 待整理目录里旧命名进清单, 整理后会生成的名字保留."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "NSFS-001.cd1.mp4", size=2048)
+        _touch(lib / "old" / "NSFS-001 cd1.nfo", size=2048)
+        _touch(lib / "old" / "NSFS-001-CD1.nfo", size=2048)
+
+        reasons = _reasons(_scan(lib), lib)
+
+        assert reasons["old/NSFS-001 cd1.nfo"] is InventoryReason.ORPHAN_COMPANION
+        assert "old/NSFS-001-CD1.nfo" not in reasons
+
     def test_sidecars_without_video_are_listed(self, tmp_path: Path) -> None:
         """示例 1: 视频已移走, 仍按残留目录登记, 不重复单列."""
         lib = tmp_path / "lib"
@@ -464,18 +520,18 @@ class TestOrphanSidecars:
         assert all(f"old/{name}" not in reasons for name in kept)
 
     def test_unmatched_numbering_variant_is_orphaned(self, tmp_path: Path) -> None:
-        """示例 3: 正片在旁边但整套 censerded 附属文件没有对应视频."""
+        """示例 3: 正片在旁边但整套 censored 附属文件没有对应视频."""
         lib = tmp_path / "lib"
         _touch(lib / "old" / "ABC-123.MP4", size=2048)
         kept = ("ABC-123.nfo", "ABC-123-fanart.jpg")
         for name in kept:
             _touch(lib / "old" / name, size=2048)
         unmatched = (
-            "ABC-123-censerded.nfo",
-            "ABC-123-censerded-poster.jpg",
-            "ABC-123-censerded-fanart.jpg",
-            "ABC-123-censerded-thumb.jpg",
-            "ABC-123-censerded.srt",
+            "ABC-123-censored.nfo",
+            "ABC-123-censored-poster.jpg",
+            "ABC-123-censored-fanart.jpg",
+            "ABC-123-censored-thumb.jpg",
+            "ABC-123-censored.srt",
         )
         for name in unmatched:
             _touch(lib / "old" / name, size=2048)

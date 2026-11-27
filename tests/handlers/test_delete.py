@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,7 +16,15 @@ import pytest
 from amane.config import HotSettings
 from amane.handlers import DeleteHandler, DeletePayload, ScanInvalidHandler, ScanInvalidPayload
 from amane.handlers import delete as delete_module
-from amane.library import ORPHAN_COOLDOWN_SECONDS, InventoryStore, OrphanScan
+from amane.library import (
+    ORPHAN_COOLDOWN_SECONDS,
+    InventoryEntry,
+    InventoryEntryKind,
+    InventoryReason,
+    InventoryStore,
+    OrphanScan,
+    SidecarTemplateSet,
+)
 
 if TYPE_CHECKING:
     from amane.db.repository import Repository
@@ -348,6 +357,7 @@ def _orphan_scan(
     min_file_size: int = 0,
     blacklist_patterns: list[str] | None = None,
     root_media_protects_subdirs: bool = True,
+    templates: SidecarTemplateSet | None = None,
 ) -> OrphanScan:
     return OrphanScan.from_library(
         library_root=root,
@@ -360,6 +370,7 @@ def _orphan_scan(
         min_file_size=min_file_size,
         blacklist_patterns=blacklist_patterns or [],
         root_media_protects_subdirs=root_media_protects_subdirs,
+        sidecar_templates=templates or SidecarTemplateSet(subtitle_extensions=(".srt",)),
     )
 
 
@@ -842,6 +853,30 @@ def test_media_probe_ignores_root_media_when_boundary_disabled(tmp_path: Path) -
     orphan_scan = _orphan_scan(lib_root, root_media_protects_subdirs=False)
 
     assert delete_module._MediaProbe(orphan_scan=orphan_scan).ancestor_refusal(old) is None
+
+
+def test_orphan_companion_is_reverified_against_templates(tmp_path: Path) -> None:
+    """清单生成后附属文件被改成模板名: 执行前复验应拒绝删除."""
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "ABC-123.mp4").write_bytes(b"video")
+    sidecar = root / "ABC-123-poster.jpg"
+    sidecar.write_bytes(b"poster")
+    orphan_scan = _orphan_scan(root)
+    probe = delete_module._MediaProbe(orphan_scan=orphan_scan)
+    entry = InventoryEntry(
+        path=sidecar,
+        kind=InventoryEntryKind.FILE,
+        reason=InventoryReason.ORPHAN_COMPANION,
+        size=sidecar.stat().st_size,
+    )
+
+    assert delete_module._reverify.sync(entry, probe=probe, container=None) is None
+
+    sidecar.rename(root / "poster.jpg")
+    entry = replace(entry, path=root / "poster.jpg")
+
+    assert delete_module._reverify.sync(entry, probe=probe, container=None) == "附属文件已符合模板"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 无 POSIX 权限位")

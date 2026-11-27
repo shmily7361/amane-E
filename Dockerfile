@@ -19,7 +19,8 @@ WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/uv
 # 解释器由基础镜像提供, 禁止 uv 另下托管版本. .python-version 一并拷入, 让"镜像该给哪个
 # 小版本"成为显式请求: 基础镜像被换成 3.15 时会立刻失败, 而不是静默换解释器后照常出包.
-ENV UV_PYTHON_DOWNLOADS=never
+ENV UV_PYTHON_DOWNLOADS=never \
+    TZ=Asia/Shanghai
 
 COPY pyproject.toml uv.lock README.md .python-version ./
 COPY src ./src
@@ -29,7 +30,9 @@ RUN uv sync --no-dev --frozen --no-editable
 FROM base
 # libgomp1: 超分二进制的运行时依赖, Real-ESRGAN 与 waifu2x 都动态链接 libgomp.
 # postgresql-client: r18.dev dump 导入走 psql -f 子进程 (见 docs/dev/crawlers.md). 不配 r18 时无害.
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 postgresql-client \
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 postgresql-client tzdata \
+    && ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime \
+    && echo "${TZ}" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*
 COPY alembic.ini ./
 COPY --from=web-builder /app/web/dist ./web/dist

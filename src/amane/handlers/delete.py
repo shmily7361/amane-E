@@ -27,6 +27,7 @@ from ..library import (
     same_path,
 )
 from ..library.cleanup.orphan import JunkKind, classify_junk
+from ..library.rules import is_trailer_path
 from ..utils.path import is_name_surrogate, path_key
 from ..utils.threads import in_thread, path_is_dir
 from ._common import LibraryTaskLocks
@@ -297,6 +298,7 @@ class _MediaProbe:
     orphan_scan: OrphanScan
     levels: dict[Path, _LevelFacts] = field(default_factory=dict)
     subtrees: dict[Path, str | None] = field(default_factory=dict)
+    sidecars: dict[Path, frozenset[Path] | None] = field(default_factory=dict)
 
     def level(self, directory: Path) -> _LevelFacts:
         cached = self.levels.get(directory)
@@ -325,6 +327,41 @@ class _MediaProbe:
             if current == scope or current.parent == current:
                 return None
             current = current.parent
+
+    def sidecar_refusal(self, path: Path) -> str | None:
+        """孤立附属文件复验: 按当前磁盘上的视频与模板重算, 匹配上就不再删除."""
+        templates = self.orphan_scan.sidecar_templates
+        if templates is None:
+            return None
+        parent = path.parent
+        if parent not in self.sidecars:
+            try:
+                children = list(parent.iterdir())
+            except OSError:
+                return "目录无法读取"
+            matcher = self.orphan_scan.trailer_matcher()
+            videos = [
+                child
+                for child in children
+                if child.is_file()
+                and not is_trailer_path(child, matcher)
+                and self.orphan_scan.is_media(child, trailer=matcher)
+            ]
+            previews = [templates.expected_paths(video, self.orphan_scan.library_root) for video in videos]
+            if any(preview is None for preview in previews):
+                self.sidecars[parent] = None
+            else:
+                merged: set[Path] = set()
+                for preview in previews:
+                    if preview is not None:
+                        merged.update(preview)
+                self.sidecars[parent] = frozenset(merged)
+        expected = self.sidecars[parent]
+        if expected is None:
+            return "附属文件无法复验"
+        if templates.matches_expected(path, expected):
+            return "附属文件已符合模板"
+        return None
 
     def level_refusal(self, directory: Path) -> str | None:
         """本层出现了下载进度: 扫描侧据此不登记这一层的文件, 复验照同一道门."""
@@ -366,6 +403,8 @@ def _reverify(entry: InventoryEntry, *, probe: _MediaProbe, container: Path | No
     """
     if entry.reason is InventoryReason.EMPTY_DIR:
         return _reverify_empty_dir(entry.path)
+    if entry.reason is InventoryReason.ORPHAN_COMPANION:
+        return probe.sidecar_refusal(entry.path)
     if entry.reason is not InventoryReason.ORPHAN:
         return None
     if container is not None:

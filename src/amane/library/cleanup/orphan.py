@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from ..rules import (
     DEFAULT_SUBTITLE_EXTENSIONS,
     MEDIA_EXTENSIONS,
+    SIDECAR_IMAGE_EXTENSIONS,
     compile_skip_patterns,
     is_in_trash,
     is_skipped_media,
@@ -41,26 +42,14 @@ if TYPE_CHECKING:
 ORPHAN_COOLDOWN_SECONDS = 3600
 
 # 附属文件: 视频旁边由 Amane 产出、或供媒体服务器读取的文件.
-COMPANION_EXTENSIONS = frozenset(
+# 图片集合从 rules.py 派生, 两处清理规则共用一份定义.
+COMPANION_EXTENSIONS = SIDECAR_IMAGE_EXTENSIONS | frozenset(
     {
         ".nfo",
         # Emby 章节缩略图索引; 随主视频一起整理, 遗留时也应进清理清单.
         ".bif",
         # VobSub 的字幕索引与 .sub 成对; 不在 DEFAULT_SUBTITLE_EXTENSIONS 里, 缺了它这类残留无法清除.
         ".idx",
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".avif",
-        ".gif",
-        ".bmp",
-        ".tif",
-        ".tiff",
-        ".heic",
-        ".jfif",
-        # Kodi 的缩略图.
-        ".tbn",
     }
 )
 

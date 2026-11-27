@@ -113,9 +113,22 @@ MinFileSize = Annotated[int, AfterValidator(validate_min_file_size)]
 
 
 SIDECAR_IMAGE_EXTENSIONS = frozenset(
-    {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic", ".jfif"}
+    {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".avif",
+        ".bmp",
+        ".tif",
+        ".tiff",
+        ".heic",
+        ".jfif",
+        ".gif",
+        ".tbn",
+    }
 )
-"""参与「孤立附属资源」判定的图片扩展名; 具体有效名由媒体库模板预演决定."""
+"""图片类附属资源; `orphan.py::COMPANION_EXTENSIONS` 由此派生, 避免两处漂移."""
 
 
 def is_video_media(path: Path, media_extensions: frozenset[str] | None = None) -> bool:

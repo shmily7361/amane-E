@@ -515,8 +515,11 @@ def _walk(
     # 没命中的直接登记为孤立附属文件. 这些条目不会被 orphan 容器再登记一遍.
     templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
     expected: tuple[frozenset[Path], ...] = ()
-    if orphan_scan is not None and templates is not None and video_paths:
-        expected = tuple(templates.expected_paths(video, orphan_scan.library_root) for video in video_paths)
+    if orphan_scan is not None and templates is not None and pending_sidecars and video_paths:
+        previews = tuple(templates.expected_paths(video, orphan_scan.library_root) for video in video_paths)
+        # 任一视频无法预演就整体保守保留: 失败的模板不能反过来把同目录文件全判成孤立.
+        if all(preview is not None for preview in previews):
+            expected = tuple(preview for preview in previews if preview is not None)
     for path, child_stat in pending_sidecars:
         # 目录里完全没有视频时沿用残留目录规则: 整目录条目已经会列出这些文件, 不需要再单列一次.
         if not expected or (
