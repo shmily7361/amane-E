@@ -226,7 +226,8 @@
       "undersized": "小于最小视频大小",
       "empty_dir": "空目录",
       "explicit": "手动选中",
-      "orphan": "残留目录"
+      "orphan": "残留目录",
+      "orphan_companion": "孤立附属文件"
     },
     "notice": {
       "missing": "已不在磁盘上: {{path}}",

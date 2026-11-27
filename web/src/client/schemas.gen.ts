@@ -4058,7 +4058,8 @@ export const InventoryReasonSchema = {
         'undersized',
         'empty_dir',
         'explicit',
-        'orphan'
+        'orphan',
+        'orphan_companion'
     ],
     title: 'InventoryReason'
 } as const;

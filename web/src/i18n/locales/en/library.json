@@ -228,7 +228,8 @@
       "undersized": "Too small",
       "empty_dir": "Empty folder",
       "explicit": "Selected",
-      "orphan": "Leftover folder"
+      "orphan": "Leftover folder",
+      "orphan_companion": "Orphaned sidecar file"
     },
     "notice": {
       "missing": "No longer on disk: {{path}}",

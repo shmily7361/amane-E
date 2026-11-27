@@ -16,6 +16,8 @@ from amane.library.rules import (
     is_undersized_video,
     is_video_media,
     normalize_subtitle_extensions,
+    sidecar_base,
+    sidecar_matches_video,
     validate_blacklist_pattern,
     validate_subtitle_extension,
     validate_trailer_pattern,
@@ -52,6 +54,36 @@ def test_is_trailer_path(pattern: str | None, path: str, expected: bool):
     compiled = compile_skip_patterns([pattern])
     matcher = compiled[0] if compiled else None
     assert is_trailer_path(Path(path), matcher) is expected
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/lib/ABC-123.nfo", "abc-123"),
+        ("/lib/ABC-123-C.zh.srt", "abc-123-c.zh"),
+        ("/lib/ABC-123-poster.jpg", "abc-123"),
+        ("/lib/ABC-123-fanart.JPG", "abc-123"),
+        ("/lib/ABC-123.thumb.webp", "abc-123"),
+        ("/lib/poster.jpg", None),
+        ("/lib/ABC-123.mp4", None),
+    ],
+)
+def test_sidecar_base(path: str, expected: str | None):
+    assert sidecar_base(Path(path), [".srt", ".ass"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("base", "video", "expected"),
+    [
+        ("abc-123", "ABC-123", True),
+        ("abc-123-c", "ABC-123-C", True),
+        ("abc-123-c.zh", "ABC-123-C", True),
+        ("abc-123", "ABC-123-C", False),
+        ("abc-123-censerded", "ABC-123", False),
+    ],
+)
+def test_sidecar_matches_video(base: str, video: str, expected: bool):
+    assert sidecar_matches_video(base, video) is expected
 
 
 def test_library_scan_skips_trailer_in_named_directory():

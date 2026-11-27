@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from amane.library import (
+    DEFAULT_SUBTITLE_EXTENSIONS,
     ORPHAN_COOLDOWN_SECONDS,
     TRASH_DIRNAME,
     CleanupInventory,
@@ -90,6 +91,7 @@ def _scan(
             trailer_pattern="(?i)trailer",
             patterns=patterns,
             min_file_size=min_file_size,
+            subtitle_extensions=subtitles if subtitles is not None else DEFAULT_SUBTITLE_EXTENSIONS,
         ),
         limit=limit,
         orphan_scan=_orphan_scan(
@@ -387,6 +389,80 @@ class TestOrphanVerdict:
         _touch(lib / "old" / "poster.jpg")
 
         assert _reasons(_scan(lib, orphan=False), lib) == {}
+
+
+class TestOrphanSidecars:
+    def test_sidecars_without_video_are_listed(self, tmp_path: Path) -> None:
+        """示例 1: 视频已移走, 只剩带番号的 NFO / 海报."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.nfo")
+        _touch(lib / "old" / "ABC-123-poster.jpg")
+        inventory = _scan(lib)
+
+        assert _reasons(inventory, lib) == {
+            "old": InventoryReason.ORPHAN,
+            "old/ABC-123.nfo": InventoryReason.ORPHAN,
+            "old/ABC-123-poster.jpg": InventoryReason.ORPHAN,
+        }
+        # 目录已经按残留登记, 附属文件由容器统一列出, 不重复登记为新原因.
+        assert len(inventory.entries) == 3
+
+    def test_old_numbering_is_orphaned_after_rename(self, tmp_path: Path) -> None:
+        """示例 2: 视频改为 ABC-123-C 后, 旧一套 ABC-123 附属文件全部待清理."""
+        lib = tmp_path / "lib"
+        old = ("ABC-123.nfo", "ABC-123-poster.jpg", "ABC-123-fanart.jpg", "ABC-123-thumb.jpg", "ABC-123.srt")
+        for name in old:
+            _touch(lib / "old" / name, size=2048)
+        _touch(lib / "old" / "ABC-123-C.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123-C.nfo", size=2048)
+        _touch(lib / "old" / "ABC-123-C.srt", size=2048)
+
+        reasons = _reasons(_scan(lib), lib)
+
+        assert all(reasons.get(f"old/{name}") is InventoryReason.ORPHAN_COMPANION for name in old)
+        assert "old" not in reasons
+        assert "old/ABC-123-C.nfo" not in reasons and "old/ABC-123-C.srt" not in reasons
+
+    def test_unmatched_numbering_variant_is_orphaned(self, tmp_path: Path) -> None:
+        """示例 3: 正片在旁边但整套 censerded 附属文件没有对应视频."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.MP4", size=2048)
+        _touch(lib / "old" / "ABC-123.nfo", size=2048)
+        _touch(lib / "old" / "ABC-123-fanart.jpg", size=2048)
+        unmatched = (
+            "ABC-123-censerded.nfo",
+            "ABC-123-censerded-poster.jpg",
+            "ABC-123-censerded-fanart.jpg",
+            "ABC-123-censerded-thumb.jpg",
+            "ABC-123-censerded.srt",
+        )
+        for name in unmatched:
+            _touch(lib / "old" / name, size=2048)
+
+        reasons = _reasons(_scan(lib), lib)
+
+        assert all(reasons.get(f"old/{name}") is InventoryReason.ORPHAN_COMPANION for name in unmatched)
+        assert "old/ABC-123.nfo" not in reasons and "old/ABC-123-fanart.jpg" not in reasons
+        assert "old" not in reasons
+
+    def test_generic_sidecar_names_are_kept(self, tmp_path: Path) -> None:
+        """通用 `poster.jpg` 没有 base, 有视频时保留; 不制造误删."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "poster.jpg", size=2048)
+        _touch(lib / "old" / "fanart.jpg", size=2048)
+        _touch(lib / "old" / "thumb.jpg", size=2048)
+
+        assert _reasons(_scan(lib), lib) == {}
+
+    def test_trailer_and_extrafanart_rules_are_unchanged(self, tmp_path: Path) -> None:
+        """trailer 与 extrafanart 子目录不进入孤立附属文件规则."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "trailer.mp4", size=2048)
+        _touch(lib / "old" / "extrafanart" / "1.jpg", size=2048)
+
+        assert _reasons(_scan(lib), lib) == {}
 
 
 class TestCompanionWhitelist:

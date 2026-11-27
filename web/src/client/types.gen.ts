@@ -2000,7 +2000,7 @@ export type InventoryNodeResponse = {
 /**
  * InventoryReason
  */
-export type InventoryReason = 'blacklist' | 'undersized' | 'empty_dir' | 'explicit' | 'orphan';
+export type InventoryReason = 'blacklist' | 'undersized' | 'empty_dir' | 'explicit' | 'orphan' | 'orphan_companion';
 
 /**
  * InventorySummaryResponse
