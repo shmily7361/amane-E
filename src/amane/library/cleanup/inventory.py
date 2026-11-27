@@ -22,7 +22,7 @@ import structlog
 
 from ...utils.path import is_name_surrogate, path_key
 from ...utils.threads import in_thread
-from ..rules import TRASH_DIRNAME, sidecar_base, sidecar_matches_video
+from ..rules import TRASH_DIRNAME
 from ..scan import LibraryFileKind, LibraryHit, LibraryScan, UnwantedKind
 from .orphan import (
     ORPHAN_COOLDOWN_SECONDS,
@@ -411,8 +411,8 @@ def _walk(
     subdirs: list[tuple[Path, os.stat_result]] = []
     companions: list[tuple[Path, os.stat_result]] = []
     noise: list[tuple[Path, os.stat_result]] = []
-    video_stems: set[str] = set()
-    pending_sidecars: list[tuple[Path, os.stat_result, str]] = []
+    video_paths: list[Path] = []
+    pending_sidecars: list[tuple[Path, os.stat_result]] = []
     # 分两趟: 先确定本层有没有媒体, 再递归子目录. 本层媒体是子目录的「祖先直接子项含媒体」,
     # 边遍历边传递会让排在媒体之前的子目录漏掉这个条件 (目录枚举顺序不保证). 本层媒体与
     # 最新 mtime 在第一个循环里一并算出, 不为此重扫子项.
@@ -490,12 +490,11 @@ def _walk(
             continue
         orphan_scan = state.orphan_scan
         if kind is LibraryFileKind.MEDIA:
-            video_stems.add(path.stem.casefold())
-        # 有番号 base 的附属资源先挂起, 等本层视频全部看完再判定是否孤立.
-        # 通用 `poster.jpg` 没有 base, 仍按普通附属文件保留, 避免误删.
-        sidecar_key = sidecar_base(path, scan.subtitle_extensions) if kind is not LibraryFileKind.MEDIA else None
-        if orphan_scan is not None and sidecar_key is not None:
-            pending_sidecars.append((path, child_stat, sidecar_key))
+            video_paths.append(path)
+        # 按模板预演前先收集候选: 视频可能排在附属文件后面, 本层看完才能判定.
+        templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
+        if templates is not None and kind is not LibraryFileKind.MEDIA and templates.is_candidate(path):
+            pending_sidecars.append((path, child_stat))
             continue
         if orphan_scan is not None and _protects_directory(path, child_stat, state=state):
             level_media = True
@@ -512,11 +511,17 @@ def _walk(
     if level_has_subtitle:
         state.media[media_start:] = [replace(hit, has_companion_subtitle=True) for hit in state.media[media_start:]]
 
-    # 视频可能排在附属文件后面, 所以本层看完才判定: 有 base 匹配的回到 companions,
-    # 没有匹配的直接登记为孤立附属文件. 这些条目不会被 orphan 容器再登记一遍.
-    for path, child_stat, base in pending_sidecars:
+    # 视频可能排在附属文件后面, 所以本层看完才按模板预演: 命中的回到 companions,
+    # 没命中的直接登记为孤立附属文件. 这些条目不会被 orphan 容器再登记一遍.
+    templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
+    expected: tuple[frozenset[Path], ...] = ()
+    if orphan_scan is not None and templates is not None and video_paths:
+        expected = tuple(templates.expected_paths(video, orphan_scan.library_root) for video in video_paths)
+    for path, child_stat in pending_sidecars:
         # 目录里完全没有视频时沿用残留目录规则: 整目录条目已经会列出这些文件, 不需要再单列一次.
-        if not video_stems or any(sidecar_matches_video(base, video_stem) for video_stem in video_stems):
+        if not expected or (
+            templates is not None and any(templates.matches_expected(path, paths) for paths in expected)
+        ):
             bytes_total += child_stat.st_size
             companions.append((path, child_stat))
             continue

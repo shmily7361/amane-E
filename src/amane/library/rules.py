@@ -115,39 +115,7 @@ MinFileSize = Annotated[int, AfterValidator(validate_min_file_size)]
 SIDECAR_IMAGE_EXTENSIONS = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic", ".jfif"}
 )
-"""参与「孤立附属资源」判定的图片扩展名; 通用 `poster.jpg` 没有番号, 不参与."""
-
-SIDECAR_IMAGE_KINDS = ("poster", "fanart", "thumb")
-"""带番号的图片后缀: `ABC-123-poster.jpg` 的 base 是 `ABC-123`."""
-
-
-def sidecar_base(path: Path, subtitle_extensions: Sequence[str]) -> str | None:
-    """附属文件的番号 base; 无法从文件名确定番号时返回 None (保守保留).
-
-    - NFO / 字幕: 整个 stem 是 base, 字幕的语言后缀 (`.zh`) 由 `sidecar_matches_video` 处理;
-    - 图片: 只认 `{base}-poster/fanart/thumb`, 通用 `poster.jpg` 没有 base;
-    - 大小写不敏感, 不提取番号前缀以外的语义 (如 `censerded` 仍属于 base 的一部分).
-    """
-    suffix = path.suffix.lower()
-    stem = path.stem
-    if suffix == ".nfo" or suffix in {ext.lower() for ext in subtitle_extensions}:
-        return stem.casefold() or None
-    if suffix in SIDECAR_IMAGE_EXTENSIONS:
-        lowered = stem.casefold()
-        for kind in SIDECAR_IMAGE_KINDS:
-            for separator in ("-", "."):
-                marker = f"{separator}{kind}"
-                if lowered.endswith(marker):
-                    base = lowered[: -len(marker)]
-                    if base:
-                        return base
-    return None
-
-
-def sidecar_matches_video(base: str, video_stem: str) -> bool:
-    """base 与同级视频同名, 或比视频名多一段语言/版本后缀时都算匹配."""
-    video = video_stem.casefold()
-    return base == video or base.startswith(f"{video}.")
+"""参与「孤立附属资源」判定的图片扩展名; 具体有效名由媒体库模板预演决定."""
 
 
 def is_video_media(path: Path, media_extensions: frozenset[str] | None = None) -> bool:

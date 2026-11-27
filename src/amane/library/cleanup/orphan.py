@@ -34,6 +34,8 @@ from ..rules import (
 if TYPE_CHECKING:
     from re import Pattern
 
+    from .sidecars import SidecarTemplateSet
+
 # 子树内最新 mtime 距今未超过该值时不判定, 覆盖「附属文件先落盘, 视频尚未到达」的窗口.
 # 不设配置项: 扫描由用户触发, 阈值只影响「刚变动的目录晚一小时才出现在清单里」.
 ORPHAN_COOLDOWN_SECONDS = 3600
@@ -137,6 +139,7 @@ class OrphanScan:
     min_file_size: int = 0
     blacklist_patterns: tuple[str, ...] = ()
     root_media_protects_subdirs: bool = True
+    sidecar_templates: SidecarTemplateSet | None = None
 
     @classmethod
     def from_library(
@@ -152,6 +155,7 @@ class OrphanScan:
         min_file_size: int = 0,
         blacklist_patterns: Sequence[str] = (),
         root_media_protects_subdirs: bool = True,
+        sidecar_templates: SidecarTemplateSet | None = None,
     ) -> OrphanScan:
         """字幕取库设置与默认值的并集: 清空它表示关闭字幕发现, 不代表 `.srt` 不再是附属文件."""
         merged = tuple(dict.fromkeys([*subtitle_extensions, *DEFAULT_SUBTITLE_EXTENSIONS]))
@@ -166,6 +170,7 @@ class OrphanScan:
             min_file_size=min_file_size,
             blacklist_patterns=tuple(blacklist_patterns),
             root_media_protects_subdirs=root_media_protects_subdirs,
+            sidecar_templates=sidecar_templates,
         )
 
     @property

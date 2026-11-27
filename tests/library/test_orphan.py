@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from amane.db.models import Library
 from amane.library import (
     DEFAULT_SUBTITLE_EXTENSIONS,
     ORPHAN_COOLDOWN_SECONDS,
@@ -21,11 +22,16 @@ from amane.library import (
     InventoryReason,
     LibraryScan,
     OrphanScan,
+    SidecarTemplateSet,
     build_inventory_tree,
     find_inventory_node,
     scan_inventory,
 )
 from amane.library.cleanup import inventory as inventory_module
+from amane.organize.path_templates import (
+    NFO_TEMPLATE_DEFAULT,
+    SUBTITLE_TEMPLATE_DEFAULT,
+)
 from tests.helpers import make_junction
 
 # 判定用的固定时刻; 夹具文件的 mtime 统一设成它, 冷却期因此不影响默认用例.
@@ -42,6 +48,7 @@ def _orphan_scan(
     min_file_size: int = 0,
     blacklist: list[str] | None = None,
     root_media_protects_subdirs: bool = True,
+    templates: SidecarTemplateSet | None = None,
 ) -> OrphanScan:
     return OrphanScan.from_library(
         library_root=lib,
@@ -54,6 +61,8 @@ def _orphan_scan(
         min_file_size=min_file_size,
         blacklist_patterns=blacklist or [],
         root_media_protects_subdirs=root_media_protects_subdirs,
+        sidecar_templates=templates
+        or SidecarTemplateSet(subtitle_extensions=tuple(subtitles or DEFAULT_SUBTITLE_EXTENSIONS)),
     )
 
 
@@ -77,6 +86,7 @@ def _scan(
     allow_metadata_trailer_only: bool = False,
     min_file_size: int = 0,
     root_media_protects_subdirs: bool = True,
+    templates: SidecarTemplateSet | None = None,
     now: float = _NOW,
 ) -> CleanupInventory:
     scope_dir = scope or lib
@@ -103,6 +113,7 @@ def _scan(
             min_file_size=min_file_size,
             blacklist=blacklist,
             root_media_protects_subdirs=root_media_protects_subdirs,
+            templates=templates,
         )
         if orphan
         else None,
@@ -391,44 +402,74 @@ class TestOrphanVerdict:
         assert _reasons(_scan(lib, orphan=False), lib) == {}
 
 
+_NAMED_SIDECARS = SidecarTemplateSet(
+    nfo=NFO_TEMPLATE_DEFAULT,
+    thumb="{link_dir}/{video_name}-thumb.jpg",
+    poster="{link_dir}/{video_name}-poster.jpg",
+    fanart="{link_dir}/{video_name}-fanart.jpg",
+    subtitle=SUBTITLE_TEMPLATE_DEFAULT,
+)
+
+
 class TestOrphanSidecars:
+    def test_from_library_reads_templates(self, tmp_path: Path) -> None:
+        library = Library(
+            name="x",
+            path=str(tmp_path / "lib"),
+            poster_template="{link_dir}/{video_name}-poster.jpg",
+            subtitle_extensions=[".srt"],
+        )
+
+        templates = SidecarTemplateSet.from_library(library)
+
+        assert templates.poster == "{link_dir}/{video_name}-poster.jpg"
+        assert templates.nfo == NFO_TEMPLATE_DEFAULT
+        assert templates.subtitle_extensions == (".srt",)
+
     def test_sidecars_without_video_are_listed(self, tmp_path: Path) -> None:
-        """示例 1: 视频已移走, 只剩带番号的 NFO / 海报."""
+        """示例 1: 视频已移走, 仍按残留目录登记, 不重复单列."""
         lib = tmp_path / "lib"
         _touch(lib / "old" / "ABC-123.nfo")
-        _touch(lib / "old" / "ABC-123-poster.jpg")
+        _touch(lib / "old" / "poster.jpg")
         inventory = _scan(lib)
 
         assert _reasons(inventory, lib) == {
             "old": InventoryReason.ORPHAN,
             "old/ABC-123.nfo": InventoryReason.ORPHAN,
-            "old/ABC-123-poster.jpg": InventoryReason.ORPHAN,
+            "old/poster.jpg": InventoryReason.ORPHAN,
         }
-        # 目录已经按残留登记, 附属文件由容器统一列出, 不重复登记为新原因.
         assert len(inventory.entries) == 3
 
     def test_old_numbering_is_orphaned_after_rename(self, tmp_path: Path) -> None:
-        """示例 2: 视频改为 ABC-123-C 后, 旧一套 ABC-123 附属文件全部待清理."""
+        """示例 2: 按模板预演 ABC-123-C, 旧一套 ABC-123 附属文件全部待清理."""
         lib = tmp_path / "lib"
         old = ("ABC-123.nfo", "ABC-123-poster.jpg", "ABC-123-fanart.jpg", "ABC-123-thumb.jpg", "ABC-123.srt")
         for name in old:
             _touch(lib / "old" / name, size=2048)
-        _touch(lib / "old" / "ABC-123-C.mp4", size=2048)
-        _touch(lib / "old" / "ABC-123-C.nfo", size=2048)
-        _touch(lib / "old" / "ABC-123-C.srt", size=2048)
+        kept = (
+            "ABC-123-C.mp4",
+            "ABC-123-C.nfo",
+            "ABC-123-C-poster.jpg",
+            "ABC-123-C-fanart.jpg",
+            "ABC-123-C-thumb.jpg",
+            "ABC-123-C.srt",
+        )
+        for name in kept:
+            _touch(lib / "old" / name, size=2048)
 
-        reasons = _reasons(_scan(lib), lib)
+        reasons = _reasons(_scan(lib, templates=_NAMED_SIDECARS), lib)
 
         assert all(reasons.get(f"old/{name}") is InventoryReason.ORPHAN_COMPANION for name in old)
         assert "old" not in reasons
-        assert "old/ABC-123-C.nfo" not in reasons and "old/ABC-123-C.srt" not in reasons
+        assert all(f"old/{name}" not in reasons for name in kept)
 
     def test_unmatched_numbering_variant_is_orphaned(self, tmp_path: Path) -> None:
         """示例 3: 正片在旁边但整套 censerded 附属文件没有对应视频."""
         lib = tmp_path / "lib"
         _touch(lib / "old" / "ABC-123.MP4", size=2048)
-        _touch(lib / "old" / "ABC-123.nfo", size=2048)
-        _touch(lib / "old" / "ABC-123-fanart.jpg", size=2048)
+        kept = ("ABC-123.nfo", "ABC-123-fanart.jpg")
+        for name in kept:
+            _touch(lib / "old" / name, size=2048)
         unmatched = (
             "ABC-123-censerded.nfo",
             "ABC-123-censerded-poster.jpg",
@@ -439,21 +480,37 @@ class TestOrphanSidecars:
         for name in unmatched:
             _touch(lib / "old" / name, size=2048)
 
-        reasons = _reasons(_scan(lib), lib)
+        reasons = _reasons(_scan(lib, templates=_NAMED_SIDECARS), lib)
 
         assert all(reasons.get(f"old/{name}") is InventoryReason.ORPHAN_COMPANION for name in unmatched)
-        assert "old/ABC-123.nfo" not in reasons and "old/ABC-123-fanart.jpg" not in reasons
+        assert all(f"old/{name}" not in reasons for name in kept)
         assert "old" not in reasons
 
-    def test_generic_sidecar_names_are_kept(self, tmp_path: Path) -> None:
-        """通用 `poster.jpg` 没有 base, 有视频时保留; 不制造误删."""
+    def test_default_templates_decide_generic_names(self, tmp_path: Path) -> None:
+        """默认模板产出通用 `poster.jpg`; 带番号变体反而不匹配."""
         lib = tmp_path / "lib"
         _touch(lib / "old" / "ABC-123.mp4", size=2048)
-        _touch(lib / "old" / "poster.jpg", size=2048)
-        _touch(lib / "old" / "fanart.jpg", size=2048)
-        _touch(lib / "old" / "thumb.jpg", size=2048)
+        valid = ("ABC-123.nfo", "poster.jpg", "fanart.jpg", "thumb.jpg", "ABC-123.srt", "ABC-123.zh.srt")
+        for name in valid:
+            _touch(lib / "old" / name, size=2048)
+        _touch(lib / "old" / "ABC-123-poster.jpg", size=2048)
 
-        assert _reasons(_scan(lib), lib) == {}
+        reasons = _reasons(_scan(lib), lib)
+
+        assert all(f"old/{name}" not in reasons for name in valid)
+        assert reasons["old/ABC-123-poster.jpg"] is InventoryReason.ORPHAN_COMPANION
+
+    def test_validity_ignores_copy_flags(self, tmp_path: Path) -> None:
+        """有效性只看模板; 自定义模板下通用名无效, 带 video_name 的名有效."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123-poster.jpg", size=2048)
+        _touch(lib / "old" / "poster.jpg", size=2048)
+
+        reasons = _reasons(_scan(lib, templates=_NAMED_SIDECARS), lib)
+
+        assert "old/ABC-123-poster.jpg" not in reasons
+        assert reasons["old/poster.jpg"] is InventoryReason.ORPHAN_COMPANION
 
     def test_trailer_and_extrafanart_rules_are_unchanged(self, tmp_path: Path) -> None:
         """trailer 与 extrafanart 子目录不进入孤立附属文件规则."""

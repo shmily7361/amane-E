@@ -5,7 +5,15 @@ from typing import TYPE_CHECKING
 import structlog
 
 from ..db import TaskType
-from ..library import MEDIA_EXTENSIONS, InventoryStore, LibraryHit, LibraryScan, OrphanScan, scan_inventory
+from ..library import (
+    MEDIA_EXTENSIONS,
+    InventoryStore,
+    LibraryHit,
+    LibraryScan,
+    OrphanScan,
+    SidecarTemplateSet,
+    scan_inventory,
+)
 from ..parsing import infer_content_type, parse_file_info
 from ..utils.path import nfc_path, path_key
 from ..utils.threads import path_exists, path_is_dir
@@ -91,6 +99,7 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
                             min_file_size=library.min_file_size,
                             blacklist_patterns=library.blacklist_patterns,
                             root_media_protects_subdirs=library.root_media_protects_subdirs,
+                            sidecar_templates=SidecarTemplateSet.from_library(library),
                         )
                         if library is not None
                         else None

@@ -20,6 +20,7 @@ from ..library import (
     InventoryReason,
     InventoryStore,
     OrphanScan,
+    SidecarTemplateSet,
     ancestor_dirs,
     delete_target,
     prune_empty_dirs,
@@ -211,6 +212,7 @@ class DeleteHandler(TaskHandler[DeletePayload, DeleteResult]):
             min_file_size=library.min_file_size,
             blacklist_patterns=library.blacklist_patterns,
             root_media_protects_subdirs=library.root_media_protects_subdirs,
+            sidecar_templates=SidecarTemplateSet.from_library(library),
         )
 
     async def _delete_index_rows(self, library_id: int, targets: Sequence[Path]) -> int:

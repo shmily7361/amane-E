@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from ..config import HotSettings
-from ..library import MEDIA_EXTENSIONS, InventoryStore, LibraryScan, OrphanScan, scan_inventory
+from ..library import MEDIA_EXTENSIONS, InventoryStore, LibraryScan, OrphanScan, SidecarTemplateSet, scan_inventory
 from ..utils.threads import path_is_dir
 from .models import ScanInvalidPayload, ScanInvalidResult
 from .protocol import TaskHandler, TaskResult
@@ -71,6 +71,7 @@ class ScanInvalidHandler(TaskHandler[ScanInvalidPayload, ScanInvalidResult]):
                 min_file_size=library.min_file_size,
                 blacklist_patterns=library.blacklist_patterns,
                 root_media_protects_subdirs=library.root_media_protects_subdirs,
+                sidecar_templates=SidecarTemplateSet.from_library(library),
             ),
         )
         self._inventory_store.put(inventory)

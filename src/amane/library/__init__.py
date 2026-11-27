@@ -27,6 +27,7 @@ from .cleanup import (
     scan_inventory,
     scan_trash,
 )
+from .cleanup.sidecars import SidecarTemplateSet
 from .cloud_path import (
     cloud_covers,
     cloud_paths_overlap,
@@ -97,6 +98,7 @@ __all__ = [
     "OrphanScan",
     "OrphanVerdict",
     "PruneResult",
+    "SidecarTemplateSet",
     "SubtitleExtensions",
     "TrailerPattern",
     "UnwantedKind",
