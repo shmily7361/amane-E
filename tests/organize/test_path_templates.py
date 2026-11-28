@@ -24,6 +24,13 @@ from amane.organize import (
     validate_extrafanart_name_template,
     validate_path_template,
 )
+from amane.organize.path_templates import (
+    FANART_TEMPLATE_DEFAULT,
+    POSTER_TEMPLATE_DEFAULT,
+    SUBTITLE_TEMPLATE_DEFAULT,
+    THUMB_TEMPLATE_DEFAULT,
+    TRAILER_TEMPLATE_DEFAULT,
+)
 from amane.organize.template import (
     PATH_FIELD_ELLIPSIS,
     PATH_FIELD_MAX_BYTES,
@@ -66,6 +73,15 @@ def _meta(**kwargs) -> Metadata:
     }
     defaults.update(kwargs)
     return Metadata(**defaults)
+
+
+def test_default_sidecar_templates_follow_video_name() -> None:
+    """附属资源默认与落盘视频名绑定, 避免多次整理产生通用名冗余."""
+    assert THUMB_TEMPLATE_DEFAULT == "{link_dir}/{video_name}-thumb.jpg"
+    assert POSTER_TEMPLATE_DEFAULT == "{link_dir}/{video_name}-poster.jpg"
+    assert FANART_TEMPLATE_DEFAULT == "{link_dir}/{video_name}-fanart.jpg"
+    assert TRAILER_TEMPLATE_DEFAULT == "{link_dir}/trailers/trailer.mp4"
+    assert SUBTITLE_TEMPLATE_DEFAULT == "{link_dir}/{video_name}.{ext}"
 
 
 class _RenderCase(NamedTuple):
@@ -414,14 +430,14 @@ class TestExtrafanartTemplates:
         with pytest.raises(ValueError, match="重复名字"):
             render_extrafanart_names("{index|1=x,2=x}.jpg", ctx, 3)
 
-    def test_default_keeps_raw_names(self, media: Path):
-        assert EXTRAFANART_NAME_TEMPLATE_DEFAULT == "{index}.jpg"
+    def test_default_uses_padded_fanart_names(self, media: Path):
+        assert EXTRAFANART_NAME_TEMPLATE_DEFAULT == "fanart {index_padded}.jpg"
         wp = Library(name="t", path=str(media), video_template="{number}/{number}.{ext}")
         paths = resolve_paths(wp, _meta(), ext="mp4")
 
         names = render_extrafanart_names(EXTRAFANART_NAME_TEMPLATE_DEFAULT, paths.context, 12)
 
-        assert names == [f"{i}.jpg" for i in range(1, 13)]
+        assert names == [f"fanart {i:02d}.jpg" for i in range(1, 13)]
         assert paths.extrafanart_dir == media / "ABC-123" / "extrafanart"
 
     def test_render_uses_placeholders_from_paths(self, media: Path):
@@ -446,21 +462,21 @@ class TestResolvePathsDefaults:
         meta = _meta()
         result = resolve_paths(wp, meta, ext="mp4")
 
-        assert result.thumb == media / "StudioX" / "ABC-123" / "thumb.jpg"
+        assert result.thumb == media / "StudioX" / "ABC-123" / "ABC-123-thumb.jpg"
 
     def test_poster_default(self, media: Path):
         wp = Library(name="t", path=str(media), video_template="{studio}/{number}/{number}.{ext}")
         meta = _meta()
         result = resolve_paths(wp, meta, ext="mp4")
 
-        assert result.poster == media / "StudioX" / "ABC-123" / "poster.jpg"
+        assert result.poster == media / "StudioX" / "ABC-123" / "ABC-123-poster.jpg"
 
     def test_fanart_default(self, media: Path):
         wp = Library(name="t", path=str(media), video_template="{studio}/{number}/{number}.{ext}")
         meta = _meta()
         result = resolve_paths(wp, meta, ext="mp4")
 
-        assert result.fanart == media / "StudioX" / "ABC-123" / "fanart.jpg"
+        assert result.fanart == media / "StudioX" / "ABC-123" / "ABC-123-fanart.jpg"
 
     def test_extrafanart_default(self, media: Path):
         wp = Library(name="t", path=str(media), video_template="{studio}/{number}/{number}.{ext}")
@@ -481,14 +497,20 @@ class TestResolvePathsDefaults:
         meta = _meta()
         result = resolve_paths(wp, meta, ext="mp4")
 
-        assert result.trailer == media / "StudioX" / "ABC-123" / "trailer.mp4"
+        assert result.trailer == media / "StudioX" / "ABC-123" / "trailers" / "trailer.mp4"
 
-    def test_subtitle_default_keeps_raw_name(self, media: Path):
+    def test_subtitle_default_follows_video_name(self, media: Path):
         wp = Library(name="t", path=str(media), video_template="{studio}/{number}/{number}.{ext}")
         meta = _meta()
         video = resolve_paths(wp, meta, ext="mp4")
-        sub = resolve_subtitle_path(wp, meta, Path("/inbox/MIDV-123.zh.srt"), video_dir=video.video.parent)
-        assert sub == media / "StudioX" / "ABC-123" / "MIDV-123.zh.srt"
+        sub = resolve_subtitle_path(
+            wp,
+            meta,
+            Path("/inbox/MIDV-123.zh.srt"),
+            video_dir=video.video.parent,
+            video_name=video.video.stem,
+        )
+        assert sub == media / "StudioX" / "ABC-123" / "ABC-123.srt"
 
 
 class TestResolvePathsCustomTemplates:
@@ -575,7 +597,7 @@ class TestResolvePathsEdgeCases:
         result = resolve_paths(wp, meta, ext="mp4", safe_dirs=[other])
 
         # video_dir should be other/ABC-123/
-        assert result.thumb == other / "ABC-123" / "thumb.jpg"
+        assert result.thumb == other / "ABC-123" / "ABC-123-thumb.jpg"
 
     def test_year_variable(self, media: Path):
         wp = Library(name="t", path=str(media), video_template="{year}/{number}/{number}.{ext}")
@@ -634,7 +656,7 @@ class TestSourceVariables:
         wp = Library(name="t", path=str(media), video_template="{raw_relpath}")
         result = resolve_paths(wp, _meta(), ext="mp4", source_path=source)
         assert result.video == source
-        assert result.poster == source.parent / "poster.jpg"
+        assert result.poster == source.parent / "MIDV-123-poster.jpg"
         assert result.nfo == source.parent / "MIDV-123.nfo"
 
     def test_raw_relpath_in_subtitle_template_refers_to_video_source(self, media: Path):
@@ -764,7 +786,7 @@ class TestPathTraversalProtection:
         result = resolve_paths(wp, _meta(), ext="mp4")
 
         assert result.video == media / "StudioX" / "ABC-123" / "ABC-123.mp4"
-        assert result.thumb == media / "StudioX" / "ABC-123" / "thumb.jpg"
+        assert result.thumb == media / "StudioX" / "ABC-123" / "ABC-123-thumb.jpg"
         assert result.nfo == media / "StudioX" / "ABC-123" / "ABC-123.nfo"
 
     def test_in_library_file_symlink_keeps_lexical_video_dir(self, media: Path):
@@ -780,7 +802,7 @@ class TestPathTraversalProtection:
         wp = Library(name="t", path=str(media), video_template=VIDEO_TEMPLATE_DEFAULT)
         result = resolve_paths(wp, _meta(), ext="mp4")
         assert result.video == dest
-        assert result.thumb == dest_dir / "thumb.jpg"
+        assert result.thumb == dest_dir / "ABC-123-thumb.jpg"
         assert result.nfo == dest_dir / "ABC-123.nfo"
 
     def test_dir_symlink_escaping_library_rejected(self, media: Path, etc: Path):
@@ -842,7 +864,7 @@ class TestResolvePathsLink:
         assert result.video == media / "StudioX" / "ABC-123" / "ABC-123.mp4"
         assert result.link == other / "StudioX" / "ABC-123" / "ABC-123.strm"
         assert result.nfo == other / "StudioX" / "ABC-123" / "ABC-123.nfo"
-        assert result.poster == other / "StudioX" / "ABC-123" / "poster.jpg"
+        assert result.poster == other / "StudioX" / "ABC-123" / "ABC-123-poster.jpg"
 
     def test_symlink_keeps_video_extension(self, media: Path, other: Path):
         wp = Library(
@@ -955,9 +977,10 @@ class TestResolvePathsLink:
             Path("/inbox/MIDV-123.zh.srt"),
             video_dir=video.video.parent,
             link_dir=video.link.parent,
+            video_name=video.video.stem,
             safe_dirs=[other],
         )
-        assert sub == other / "StudioX" / "ABC-123" / "MIDV-123.zh.srt"
+        assert sub == other / "StudioX" / "ABC-123" / "ABC-123.srt"
 
 
 class TestRenderedNamePlaceholders:

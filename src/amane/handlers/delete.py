@@ -343,7 +343,17 @@ class _MediaProbe:
             if self.preview_filter is None:
                 self.preview_filter = SidecarPreviewFilter.from_orphan(self.orphan_scan)
             videos = [child for child in children if child.is_file() and self.preview_filter.accepts(child)]
-            previews = [templates.expected_paths(video, self.orphan_scan.library_root) for video in videos]
+            has_external_subtitle = any(
+                child.is_file() and child.suffix.lower() in templates.subtitle_extensions for child in children
+            )
+            previews = [
+                templates.expected_paths(
+                    video,
+                    self.orphan_scan.library_root,
+                    has_external_subtitle=has_external_subtitle,
+                )
+                for video in videos
+            ]
             if any(preview is None for preview in previews):
                 self.sidecars[parent] = None
             else:

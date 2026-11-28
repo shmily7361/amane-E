@@ -31,7 +31,6 @@ from .orphan import (
     OrphanScan,
     classify_junk,
 )
-from .sidecars import SidecarPreviewFilter
 
 if TYPE_CHECKING:
     from re import Pattern
@@ -236,8 +235,6 @@ class _ScanState:
     """一次扫描只取一个时刻: 否则同一份清单里两个目录会按不同时刻判定冷却期."""
     trailer_matcher: Pattern[str] | None = None
     """预告片正则只编译一次: 判定在万级子项上反复调用."""
-    preview_filter: SidecarPreviewFilter | None = None
-    """参与附属资源预演的视频口径; 与删除前复验共用同一实现."""
 
     @property
     def full(self) -> bool:
@@ -333,7 +330,6 @@ def scan_inventory(
         orphan_scan=orphan_scan,
         now=now if now is not None else _utcnow().timestamp(),
         trailer_matcher=orphan_scan.trailer_matcher() if orphan_scan is not None else None,
-        preview_filter=SidecarPreviewFilter.from_scan(scan),
     )
     result = _walk(scope_dir, state=state, scan=scan, recursive=recursive, ancestor_has_media=False)
     if result is not None and orphan_scan is not None:
@@ -493,7 +489,7 @@ def _walk(
             companions.append((path, child_stat))
             continue
         orphan_scan = state.orphan_scan
-        if state.preview_filter is not None and state.preview_filter.accepts(path):
+        if kind is LibraryFileKind.MEDIA:
             video_paths.append(path)
         # 按模板预演前先收集候选: 视频可能排在附属文件后面, 本层看完才能判定.
         templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
@@ -520,7 +516,14 @@ def _walk(
     templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
     expected: tuple[frozenset[Path], ...] = ()
     if orphan_scan is not None and templates is not None and pending_sidecars and video_paths:
-        previews = tuple(templates.expected_paths(video, orphan_scan.library_root) for video in video_paths)
+        previews = tuple(
+            templates.expected_paths(
+                video,
+                orphan_scan.library_root,
+                has_external_subtitle=level_has_subtitle,
+            )
+            for video in video_paths
+        )
         # 任一视频无法预演就整体保守保留: 失败的模板不能反过来把同目录文件全判成孤立.
         if all(preview is not None for preview in previews):
             expected = tuple(preview for preview in previews if preview is not None)

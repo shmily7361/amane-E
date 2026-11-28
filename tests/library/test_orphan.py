@@ -385,7 +385,7 @@ class TestOrphanVerdict:
     def test_patterns_library_media_via_pattern(self, tmp_path: Path) -> None:
         lib = tmp_path / "lib"
         _touch(lib / "old" / "NSFS-039.weird")
-        _touch(lib / "old" / "poster.jpg")
+        _touch(lib / "old" / "NSFS-039-poster.jpg")
 
         assert _reasons(_scan(lib, patterns=["**/*.weird"]), lib) == {}
 
@@ -427,6 +427,20 @@ class TestOrphanSidecars:
         assert templates.nfo == NFO_TEMPLATE_DEFAULT
         assert templates.subtitle_extensions == (".srt",)
 
+    def test_external_subtitle_feeds_sub_flag(self, tmp_path: Path) -> None:
+        """同目录有字幕时, 预演应按整理后的 -C 视频名判定."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123.srt", size=2048)
+        _touch(lib / "old" / "ABC-123.nfo", size=2048)
+        _touch(lib / "old" / "ABC-123-C.nfo", size=2048)
+
+        reasons = _reasons(_scan(lib), lib)
+
+        assert reasons["old/ABC-123.nfo"] is InventoryReason.ORPHAN_COMPANION
+        assert reasons["old/ABC-123.srt"] is InventoryReason.ORPHAN_COMPANION
+        assert "old/ABC-123-C.nfo" not in reasons
+
     @pytest.mark.parametrize(
         "video_template",
         ["{number}/{title}.mp4", "{number}/{number}-{year}.mp4", ""],
@@ -448,7 +462,7 @@ class TestOrphanSidecars:
         for name in ("ABC-123.nfo", "poster.jpg", "ABC-123.srt"):
             _touch(lib / "old" / name, size=2048)
 
-        def _fail(self, video: Path, library_root: Path) -> frozenset[Path] | None:
+        def _fail(self, video: Path, library_root: Path, **kwargs: object) -> frozenset[Path] | None:
             return None
 
         monkeypatch.setattr(SidecarTemplateSet, "expected_paths", _fail)
@@ -461,7 +475,7 @@ class TestOrphanSidecars:
         _touch(lib / "old" / "ABC-123.mp4", size=2048)
         _touch(lib / "old" / "ABC-123.nfo", size=2048)
 
-        def _broken(video: Path) -> object:
+        def _broken(video: Path, **kwargs: object) -> object:
             raise RuntimeError("simulated parse failure")
 
         monkeypatch.setattr(sidecars_module, "parse_file_info", _broken)
@@ -475,9 +489,9 @@ class TestOrphanSidecars:
         calls: list[Path] = []
         original = SidecarTemplateSet.expected_paths
 
-        def _count(self, video: Path, library_root: Path) -> frozenset[Path] | None:
+        def _count(self, video: Path, library_root: Path, **kwargs: object) -> frozenset[Path] | None:
             calls.append(video)
-            return original(self, video, library_root)
+            return original(self, video, library_root, **kwargs)
 
         monkeypatch.setattr(SidecarTemplateSet, "expected_paths", _count)
 
@@ -545,7 +559,6 @@ class TestOrphanSidecars:
             "ABC-123-censored-poster.jpg",
             "ABC-123-censored-fanart.jpg",
             "ABC-123-censored-thumb.jpg",
-            "ABC-123-censored.srt",
         )
         for name in unmatched:
             _touch(lib / "old" / name, size=2048)
@@ -557,18 +570,23 @@ class TestOrphanSidecars:
         assert "old" not in reasons
 
     def test_default_templates_decide_generic_names(self, tmp_path: Path) -> None:
-        """默认模板产出通用 `poster.jpg`; 带番号变体反而不匹配."""
+        """默认模板跟随落盘视频名; 通用 `poster.jpg` 反而不匹配."""
         lib = tmp_path / "lib"
         _touch(lib / "old" / "ABC-123.mp4", size=2048)
-        valid = ("ABC-123.nfo", "poster.jpg", "fanart.jpg", "thumb.jpg", "ABC-123.srt", "ABC-123.zh.srt")
+        valid = (
+            "ABC-123.nfo",
+            "ABC-123-thumb.jpg",
+            "ABC-123-poster.jpg",
+            "ABC-123-fanart.jpg",
+        )
         for name in valid:
             _touch(lib / "old" / name, size=2048)
-        _touch(lib / "old" / "ABC-123-poster.jpg", size=2048)
+        _touch(lib / "old" / "poster.jpg", size=2048)
 
         reasons = _reasons(_scan(lib), lib)
 
         assert all(f"old/{name}" not in reasons for name in valid)
-        assert reasons["old/ABC-123-poster.jpg"] is InventoryReason.ORPHAN_COMPANION
+        assert reasons["old/poster.jpg"] is InventoryReason.ORPHAN_COMPANION
 
     def test_validity_ignores_copy_flags(self, tmp_path: Path) -> None:
         """有效性只看模板; 自定义模板下通用名无效, 带 video_name 的名有效."""

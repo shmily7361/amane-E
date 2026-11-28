@@ -51,27 +51,29 @@ Amane 与 Emby / Jellyfin 分工互补: 媒体服务器管理视频文件, 负�
 <库根>/
 └── Studio Name/
     └── MIDV-123/
-        ├── MIDV-123-C.mp4        视频
-        ├── MIDV-123-C.nfo        NFO
-        ├── MIDV-123.zh.srt       字幕 (保留原文件名)
-        ├── poster.jpg            海报
-        ├── thumb.jpg             封面
-        ├── fanart.jpg            背景图 (内容同封面)
-        └── extrafanart/          剧照
-            ├── 1.jpg
-            └── 2.jpg
+        ├── MIDV-123-C.mp4                视频
+        ├── MIDV-123-C.nfo                NFO
+        ├── MIDV-123-C.srt                字幕 (默认跟随落盘视频名)
+        ├── MIDV-123-C-poster.jpg         海报
+        ├── MIDV-123-C-thumb.jpg          封面
+        ├── MIDV-123-C-fanart.jpg         背景图 (内容同封面)
+        ├── trailers/
+        │   └── trailer.mp4              预告片
+        └── extrafanart/                  剧照
+            ├── fanart 01.jpg
+            └── fanart 02.jpg
 ```
 
 | 文件 | 来源 | 由谁决定 |
 |------|------|---------|
 | NFO | 影片元数据 | 「写入 NFO」开关与 NFO 模板 |
-| `poster.jpg` | 刮削的海报, 或由封面裁切 (仅有码与无码) | 「整理时复制」与海报模板 |
-| `thumb.jpg` / `fanart.jpg` | 刮削的封面 | 「整理时复制」与封面、背景图模板 |
+| `<video_name>-poster.jpg` | 刮削的海报, 或由封面裁切 (仅有码与无码) | 「整理时复制」与海报模板 |
+| `<video_name>-thumb.jpg` / `<video_name>-fanart.jpg` | 刮削的封面 | 「整理时复制」与封面、背景图模板 |
 | `extrafanart/` | 刮削的剧照 | 「整理时复制」、剧照模板与剧照文件名模板 |
-| `trailer.mp4` | 刮削的预告片 | 「整理时复制」(新建媒体库时默认不勾选) 与预告片模板 |
-| 字幕 | 视频同目录的外挂字幕 | 字幕扩展名与字幕模板 |
+| `trailers/trailer.mp4` | 刮削的预告片 | 「整理时复制」(新建媒体库时默认不勾选) 与预告片模板 |
+| 字幕 | 视频同目录的外挂字幕 | 字幕扩展名与字幕模板; 默认按落盘视频名命名 |
 
-剧照超过 9 张时, 默认的 `1.jpg`…`12.jpg` 在按文件名排序的媒体服务器里会变成 `1、10、11、12、2…`. 把剧照文件名模板改成 `{index_padded}.jpg` 或 `{number}-{index_padded}.jpg` 即可按序号排列, 文件名也能直接看出所属影片; 换模板前先清空 `extrafanart` 目录, 旧名字不会自动删除.
+默认剧照文件名使用 `{index_padded}`, 12 张时为 `fanart 01.jpg`…`fanart 12.jpg`, 在按文件名排序的媒体服务器里也能保持正确顺序. 换模板前先清空 `extrafanart` 目录, 旧名字不会自动删除.
 
 开启 [水印](organize.md#watermark) 后, 海报与封面带有中字、无码、分辨率等角标. 各文件的路径均可通过模板修改, 语法见 [整理与路径模板](organize.md#placeholders).
 

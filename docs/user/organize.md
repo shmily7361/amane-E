@@ -70,14 +70,14 @@
 | 视频路径模板 | `{studio}/{number}/{number}[-CD{cd?}][-{sub?}].{ext}` | 相对路径相对库根; 绝对路径须在库根或 `AMANE_SAFE_DIRS` 范围内 |
 | 链接路径模板 | 空 (不创建链接) | 必须是库外的绝对路径, 见 [链接与 STRM](#links) |
 | STRM 内容模板 | 空 (写入视频绝对路径) | 仅链接方式为 STRM 时有效 |
-| 封面模板 | `{link_dir}/thumb.jpg` | |
-| 海报模板 | `{link_dir}/poster.jpg` | |
-| 背景图模板 | `{link_dir}/fanart.jpg` | 内容与封面相同 |
+| 封面模板 | `{link_dir}/{video_name}-thumb.jpg` | |
+| 海报模板 | `{link_dir}/{video_name}-poster.jpg` | |
+| 背景图模板 | `{link_dir}/{video_name}-fanart.jpg` | 内容与封面相同 |
 | 剧照模板 | `{link_dir}/extrafanart` | 目录 |
-| 剧照文件名模板 | `{index}.jpg` | 单段文件名, 必须含 `{index}` 或 `{index_padded}` |
+| 剧照文件名模板 | `fanart {index_padded}.jpg` | 单段文件名, 必须含 `{index}` 或 `{index_padded}` |
 | NFO 模板 | `{link_dir}/{video_name}.nfo` | |
-| 预告片模板 | `{link_dir}/trailer.mp4` | |
-| 字幕模板 | `{link_dir}/{raw_srt_name}.{ext}` | |
+| 预告片模板 | `{link_dir}/trailers/trailer.mp4` | |
+| 字幕模板 | `{link_dir}/{video_name}.{ext}` | 字幕随落盘视频名命名 |
 
 附属资源模板在库配置的「附属资源模板」中展开, 留空使用默认值. 未设置链接时 `{link_dir}` 等于视频所在目录, 因此默认情况下附属文件写在视频旁边.
 
@@ -220,7 +220,7 @@
 
 - 字幕文件名能解析出番号时, 必须与视频番号相同, 再按分集配对.
 - 解析不出番号时按分集配对: 带分集标记的字幕跟随同一分集的视频; 无分集标记的字幕跟随无分集或 CD1 的视频.
-- 匹配的字幕全部整理, 默认保留原文件名与扩展名, 放在 `{link_dir}`. 字幕模板中 `{ext}` 与 `{raw_srt_name}` 取自字幕文件, `{raw_name}` 与 `{raw_dir}` 仍取自视频.
+- 匹配的字幕全部整理, 默认按落盘视频名重命名 (扩展名不变), 放在 `{link_dir}`. 字幕模板中 `{video_name}` 取自落盘视频, `{ext}` 与 `{raw_srt_name}` 取自字幕源文件, `{raw_name}` 与 `{raw_dir}` 仍取自视频源.
 - 字幕使用与视频相同的整理方式.
 
 视频同目录存在任一字幕扩展名的文件时, 该视频即标记为中字: `{sub?}` 输出 `C`, 封面与海报叠加中字水印, 片库同样显示中字标识. 该判定只依据扩展名, 不检查字幕的文件名与语言. 外挂字幕标记在入库、扫描新文件与整理后更新.

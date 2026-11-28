@@ -34,16 +34,16 @@ class ResolvedPaths:
 
 
 VIDEO_TEMPLATE_DEFAULT = "{studio}/{number}/{number}[-CD{cd?}][-{sub?}].{ext}"
-THUMB_TEMPLATE_DEFAULT = "{link_dir}/thumb.jpg"
-POSTER_TEMPLATE_DEFAULT = "{link_dir}/poster.jpg"
-FANART_TEMPLATE_DEFAULT = "{link_dir}/fanart.jpg"
+THUMB_TEMPLATE_DEFAULT = "{link_dir}/{video_name}-thumb.jpg"
+POSTER_TEMPLATE_DEFAULT = "{link_dir}/{video_name}-poster.jpg"
+FANART_TEMPLATE_DEFAULT = "{link_dir}/{video_name}-fanart.jpg"
 EXTRAFANART_TEMPLATE_DEFAULT = "{link_dir}/extrafanart"
-EXTRAFANART_NAME_TEMPLATE_DEFAULT = "{index}.jpg"
+EXTRAFANART_NAME_TEMPLATE_DEFAULT = "fanart {index_padded}.jpg"
 """剧照文件名, 写盘时逐张渲染. 补零宽度取数量位数, 见 `render_extrafanart_names`."""
 # 媒体服务器按视频文件名匹配 NFO, 所以默认跟随 {video_name} (含 CD / 中字段).
 NFO_TEMPLATE_DEFAULT = "{link_dir}/{video_name}.nfo"
-TRAILER_TEMPLATE_DEFAULT = "{link_dir}/trailer.mp4"
-SUBTITLE_TEMPLATE_DEFAULT = "{link_dir}/{raw_srt_name}.{ext}"
+TRAILER_TEMPLATE_DEFAULT = "{link_dir}/trailers/trailer.mp4"
+SUBTITLE_TEMPLATE_DEFAULT = "{link_dir}/{video_name}.{ext}"
 
 
 def normalize_link_template(value: str | None) -> str | None:

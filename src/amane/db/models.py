@@ -443,7 +443,7 @@ class Library(SQLModel, table=True):
     fanart_template: PathTemplate | None = None
     extrafanart_template: PathTemplate | None = None
     extrafanart_name_template: ExtrafanartNameTemplate | None = None
-    """剧照文件名模板; 空则 `{index}.jpg`. 只能是文件名, 必须含 `{index}` 或 `{index_padded}`."""
+    """剧照文件名模板; 空则 `fanart {index_padded}.jpg`. 只能是文件名, 必须含 `{index}` 或 `{index_padded}`."""
     nfo_template: PathTemplate | None = None
     trailer_template: PathTemplate | None = None
     subtitle_template: PathTemplate | None = None

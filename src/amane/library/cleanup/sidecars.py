@@ -100,7 +100,13 @@ class SidecarTemplateSet:
             subtitle_extensions=tuple(library.subtitle_extensions or DEFAULT_SUBTITLE_EXTENSIONS),
         )
 
-    def expected_paths(self, video: Path, library_root: Path) -> frozenset[Path] | None:
+    def expected_paths(
+        self,
+        video: Path,
+        library_root: Path,
+        *,
+        has_external_subtitle: bool = False,
+    ) -> frozenset[Path] | None:
         """预演整理后应落盘的附属文件; None 表示无法预演, 调用方应保守保留.
 
         目录仍取视频当前所在目录 (保持「同层判定」), 只把 `{video_name}` 换成视频模板
@@ -108,15 +114,11 @@ class SidecarTemplateSet:
         """
         unstable = _unstable_video_name_placeholder(self.video_template)
         if unstable is not None:
-            logger.warning(
-                "sidecar preview skipped unstable video template",
-                template=self.video_template,
-                placeholder=unstable,
-                video=str(video),
-            )
+            _warn_unstable_once(self.video_template, unstable)
             return None
         try:
-            info = parse_file_info(video)
+            # 整理侧从库记录拿 `has_external_subtitle`; 清理阶段用同目录是否有字幕等价推导.
+            info = parse_file_info(video, has_external_subtitle=has_external_subtitle)
             ctx = TemplateContext.from_mapping(self._variables(video, library_root, info))
             landing = _engine(self.video_template).resolve(ctx, library_root, None)
             # 整理侧对空模板同样报错: 渲染成库根时 landing.name 是目录名, 不能拿它当视频名.
@@ -140,6 +142,8 @@ class SidecarTemplateSet:
                 if rendered.parent == video.parent:
                     expected.add(rendered)
             for ext in self.subtitle_extensions:
+                # 这里取落盘视频名而不是字幕源名: 依赖字幕模板使用 {video_name} (新默认值).
+                # 若模板改回 {raw_srt_name}, 应按整理侧语义取同目录字幕源 stem.
                 variables = {**ctx.variables, "ext": ext.lstrip(".").lower(), "raw_srt_name": landed_video.stem}
                 rendered = _engine(self.subtitle).resolve(TemplateContext.from_mapping(variables), library_root, None)
                 if rendered is None:
@@ -184,6 +188,8 @@ class SidecarTemplateSet:
             "content_type": str(info.content_type),
             "mosaic?": info.mosaic.value if info.mosaic else "",
             "def?": info.definition or "",
+            # video_name / link_* 在整理侧渲染视频模板时还是「未知」, apply_video 之后才注入;
+            # 这里给磁盘值只为让目录段模板可用, 文件名段若引用它们会被判为不可预演.
             "video_dir": str(video.parent),
             "video_name": video.stem,
             "video_relpath": "",
@@ -255,7 +261,7 @@ class SidecarPreviewFilter:
         )
 
     def accepts(self, path: Path) -> bool:
-        """与扫描侧 `_process_file` 同口径: 无效文件、预告片都不参与预演."""
+        """与 `LibraryScan.classify` 同口径: 无效文件、预告片都不参与预演."""
         if is_in_trash(path):
             return False
         if any(pattern.search(path.name) for pattern in self._blacklist):
@@ -278,6 +284,16 @@ def _unstable_video_name_placeholder(template: str) -> str | None:
         if name in _UNSTABLE_VIDEO_NAME_PLACEHOLDERS:
             return name
     return None
+
+
+@lru_cache(maxsize=256)
+def _warn_unstable_once(template: str, placeholder: str) -> None:
+    """模板配置问题只告警一次, 不按视频刷屏."""
+    logger.warning(
+        "sidecar preview skipped unstable video template",
+        template=template,
+        placeholder=placeholder,
+    )
 
 
 @lru_cache(maxsize=256)

@@ -712,7 +712,7 @@ async def test_existing_stills_in_dir_are_left_alone(resource_store: ResourceSto
 
     assert result.outcome is PlaceOutcome.PLACED
     assert stale.exists()
-    assert sorted(p.name for p in paths.extrafanart_dir.iterdir()) == ["1.jpg", "2.jpg", "99.jpg"]
+    assert sorted(p.name for p in paths.extrafanart_dir.iterdir()) == ["99.jpg", "fanart 1.jpg", "fanart 2.jpg"]
 
 
 @pytest.mark.asyncio
@@ -742,7 +742,7 @@ async def test_extrafanart_names_fall_back_without_library(resource_store: Resou
     )
 
     assert result.outcome is PlaceOutcome.PLACED
-    assert sorted(p.name for p in paths.extrafanart_dir.iterdir()) == ["1.jpg", "2.jpg"]
+    assert sorted(p.name for p in paths.extrafanart_dir.iterdir()) == ["fanart 1.jpg", "fanart 2.jpg"]
 
 
 class NoNetworkClient:

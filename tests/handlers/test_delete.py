@@ -860,7 +860,7 @@ def test_orphan_companion_is_reverified_against_templates(tmp_path: Path) -> Non
     root = tmp_path / "lib"
     root.mkdir()
     (root / "ABC-123.mp4").write_bytes(b"video")
-    sidecar = root / "ABC-123-poster.jpg"
+    sidecar = root / "poster.jpg"
     sidecar.write_bytes(b"poster")
     orphan_scan = _orphan_scan(root)
     probe = delete_module._MediaProbe(orphan_scan=orphan_scan)
@@ -873,8 +873,8 @@ def test_orphan_companion_is_reverified_against_templates(tmp_path: Path) -> Non
 
     assert delete_module._reverify.sync(entry, probe=probe, container=None) is None
 
-    sidecar.rename(root / "poster.jpg")
-    entry = replace(entry, path=root / "poster.jpg")
+    sidecar.rename(root / "ABC-123-poster.jpg")
+    entry = replace(entry, path=root / "ABC-123-poster.jpg")
 
     assert delete_module._reverify.sync(entry, probe=probe, container=None) == "附属文件已符合模板"
 

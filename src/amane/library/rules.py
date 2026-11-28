@@ -27,7 +27,7 @@ MEDIA_EXTENSIONS = frozenset(
     }
 )
 
-# 与默认 trailer 模板文件名 `{link_dir}/trailer.mp4` 对齐; 空串表示不跳过.
+# 默认 trailer 模板 `{link_dir}/trailers/trailer.mp4` 由父目录名命中; 空串表示不跳过.
 DEFAULT_TRAILER_PATTERN = "(?i)trailer"
 
 # 空列表关闭字幕发现. 不纳入 MEDIA_EXTENSIONS (字幕不是正片).

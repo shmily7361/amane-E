@@ -516,11 +516,11 @@ async def test_organize_writes_subtitle_tag_for_external_subtitle(
 
     dest = paths_dir / "MIDV-123-C.mp4"
     assert dest.exists()
-    assert (paths_dir / "MIDV-123.srt").exists()
+    assert (paths_dir / "MIDV-123-C.srt").exists()
     updated = await repo.get_media_file(source.id)
     assert updated is not None and updated.path == str(dest)
     assert [call.args[1].has_subtitle for call in watermark.call_args_list] == [True, True]
-    for image in (paths_dir / "thumb.jpg", paths_dir / "poster.jpg"):
+    for image in (paths_dir / "MIDV-123-C-thumb.jpg", paths_dir / "MIDV-123-C-poster.jpg"):
         with Image.open(image) as painted:
             pixel = painted.convert("RGB").getpixel((20, 20))
         assert isinstance(pixel, tuple)
@@ -563,7 +563,7 @@ async def test_organize_stamps_uncensored_from_entry_type(
     assert result.result is not None
     assert (result.result.organized, result.result.failed) == (1, 0)
 
-    for image in (lib_root / "thumb.jpg", lib_root / "poster.jpg"):
+    for image in (lib_root / f"{number}-thumb.jpg", lib_root / f"{number}-poster.jpg"):
         with Image.open(image) as painted:
             pixel = painted.convert("RGB").getpixel((20, 20))
         assert isinstance(pixel, tuple)
