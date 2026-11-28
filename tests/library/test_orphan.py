@@ -427,6 +427,20 @@ class TestOrphanSidecars:
         assert templates.nfo == NFO_TEMPLATE_DEFAULT
         assert templates.subtitle_extensions == (".srt",)
 
+    @pytest.mark.parametrize(
+        "video_template",
+        ["{number}/{title}.mp4", "{number}/{number}-{year}.mp4", ""],
+    )
+    def test_unusable_video_template_keeps_all_sidecars(self, tmp_path: Path, video_template: str) -> None:
+        """元数据类文件名占位符与空模板都无法预演, 必须保守保留."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123.nfo", size=2048)
+        _touch(lib / "old" / "poster.jpg", size=2048)
+        templates = SidecarTemplateSet(video_template=video_template)
+
+        assert _reasons(_scan(lib, templates=templates), lib) == {}
+
     def test_template_failure_keeps_all_sidecars(self, tmp_path: Path, monkeypatch) -> None:
         """P0 回归: 预演不可信时保守保留, 不能把整目录附属文件判成孤立."""
         lib = tmp_path / "lib"

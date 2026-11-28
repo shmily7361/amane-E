@@ -27,7 +27,7 @@ from .orphan import (
     OrphanVerdict,
     classify_junk,
 )
-from .sidecars import SidecarTemplateSet
+from .sidecars import SidecarPreviewFilter, SidecarTemplateSet
 
 __all__ = [
     "INVENTORY_RETENTION",
@@ -50,6 +50,7 @@ __all__ = [
     "JunkKind",
     "OrphanScan",
     "OrphanVerdict",
+    "SidecarPreviewFilter",
     "SidecarTemplateSet",
     "build_footprint",
     "build_inventory_tree",

@@ -20,6 +20,7 @@ from ..library import (
     InventoryReason,
     InventoryStore,
     OrphanScan,
+    SidecarPreviewFilter,
     SidecarTemplateSet,
     ancestor_dirs,
     delete_target,
@@ -27,7 +28,6 @@ from ..library import (
     same_path,
 )
 from ..library.cleanup.orphan import JunkKind, classify_junk
-from ..library.rules import is_trailer_path
 from ..utils.path import is_name_surrogate, path_key
 from ..utils.threads import in_thread, path_is_dir
 from ._common import LibraryTaskLocks
@@ -299,6 +299,7 @@ class _MediaProbe:
     levels: dict[Path, _LevelFacts] = field(default_factory=dict)
     subtrees: dict[Path, str | None] = field(default_factory=dict)
     sidecars: dict[Path, frozenset[Path] | None] = field(default_factory=dict)
+    preview_filter: SidecarPreviewFilter | None = None
 
     def level(self, directory: Path) -> _LevelFacts:
         cached = self.levels.get(directory)
@@ -339,14 +340,9 @@ class _MediaProbe:
                 children = list(parent.iterdir())
             except OSError:
                 return "目录无法读取"
-            matcher = self.orphan_scan.trailer_matcher()
-            videos = [
-                child
-                for child in children
-                if child.is_file()
-                and not is_trailer_path(child, matcher)
-                and self.orphan_scan.is_media(child, trailer=matcher)
-            ]
+            if self.preview_filter is None:
+                self.preview_filter = SidecarPreviewFilter.from_orphan(self.orphan_scan)
+            videos = [child for child in children if child.is_file() and self.preview_filter.accepts(child)]
             previews = [templates.expected_paths(video, self.orphan_scan.library_root) for video in videos]
             if any(preview is None for preview in previews):
                 self.sidecars[parent] = None

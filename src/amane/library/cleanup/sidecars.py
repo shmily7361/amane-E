@@ -8,7 +8,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,14 +28,52 @@ from ...organize.template import PathEngine, TemplateContext
 from ...parsing import split_number
 from ...parsing.file_info import FileInfo, parse_file_info
 from ...utils.path import path_key
-from ..rules import DEFAULT_SUBTITLE_EXTENSIONS, SIDECAR_IMAGE_EXTENSIONS
+from ..rules import (
+    DEFAULT_SUBTITLE_EXTENSIONS,
+    SIDECAR_IMAGE_EXTENSIONS,
+    compile_skip_patterns,
+    is_in_trash,
+    is_trailer_path,
+    is_undersized_video,
+)
 
 if TYPE_CHECKING:
+    from re import Pattern
+
     from ...db.models import Library
+    from ..scan import LibraryScan
+    from .orphan import OrphanScan
 
 logger = structlog.get_logger()
 
 _UNKNOWN = "未知"
+
+# 视频模板的文件名段引用这些变量时, 清理阶段没有刮削元数据, 预演结果不可信.
+_UNSTABLE_VIDEO_NAME_PLACEHOLDERS = frozenset(
+    {
+        "title",
+        "actor",
+        "actors",
+        "actress",
+        "actresses",
+        "studio",
+        "publisher",
+        "series",
+        "year",
+        "release",
+        "raw_relpath",
+        "video_dir",
+        "video_name",
+        "video_relpath",
+        "link_dir",
+        "link_name",
+        "raw_srt_name",
+        "index",
+        "index_padded",
+        "mosaic?",
+    }
+)
+_PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,10 +106,22 @@ class SidecarTemplateSet:
         目录仍取视频当前所在目录 (保持「同层判定」), 只把 `{video_name}` 换成视频模板
         渲染出的落盘名 — 待整理目录的旧命名才是应该被清掉的那一批.
         """
+        unstable = _unstable_video_name_placeholder(self.video_template)
+        if unstable is not None:
+            logger.warning(
+                "sidecar preview skipped unstable video template",
+                template=self.video_template,
+                placeholder=unstable,
+                video=str(video),
+            )
+            return None
         try:
             info = parse_file_info(video)
-            ctx = TemplateContext.from_mapping(self._variables(video, info))
+            ctx = TemplateContext.from_mapping(self._variables(video, library_root, info))
             landing = _engine(self.video_template).resolve(ctx, library_root, None)
+            # 整理侧对空模板同样报错: 渲染成库根时 landing.name 是目录名, 不能拿它当视频名.
+            if path_key(landing) == path_key(library_root):
+                return None
             # dest 可能落在别处; 这里只取名字, 位置继续用当前目录.
             landed_video = video.with_name(landing.name)
             ctx.apply_video(landed_video, library_root)
@@ -101,10 +152,14 @@ class SidecarTemplateSet:
             return None
 
     @staticmethod
-    def _variables(video: Path, info: FileInfo) -> dict[str, str]:
+    def _variables(video: Path, library_root: Path, info: FileInfo) -> dict[str, str]:
         """轻量占位符取值; 不构造 Metadata ORM, 避免大库逐视频的 pydantic/SQLAlchemy 开销."""
         number = info.number or video.stem
         prefix, suffix = split_number(number)
+        try:
+            raw_relpath = video.relative_to(library_root).as_posix()
+        except ValueError:
+            raw_relpath = ""
         return {
             "number": number,
             "prefix": prefix,
@@ -122,7 +177,7 @@ class SidecarTemplateSet:
             "ext": video.suffix.lstrip(".").lower(),
             "raw_dir": video.parent.name,
             "raw_name": video.stem,
-            "raw_relpath": "",
+            "raw_relpath": raw_relpath,
             "dir": video.parent.name,
             "cd?": str(info.cd) if info.cd is not None else "",
             "sub?": "C" if info.has_subtitle else "",
@@ -160,6 +215,69 @@ class SidecarTemplateSet:
             or suffix in SIDECAR_IMAGE_EXTENSIONS
             or suffix in {ext.lower() for ext in self.subtitle_extensions}
         )
+
+
+@dataclass(frozen=True, slots=True)
+class SidecarPreviewFilter:
+    """扫描与删除前复验共用的「哪些视频参与附属资源预演」口径."""
+
+    media_extensions: frozenset[str]
+    patterns: tuple[str, ...] = ()
+    min_file_size: int = 0
+    blacklist_patterns: tuple[str, ...] = ()
+    trailer_pattern: str | None = None
+    _blacklist: tuple[Pattern, ...] = field(init=False, repr=False)
+    _trailer: Pattern | None = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_blacklist", tuple(compile_skip_patterns(list(self.blacklist_patterns)) or ()))
+        compiled = compile_skip_patterns([self.trailer_pattern]) if self.trailer_pattern else None
+        object.__setattr__(self, "_trailer", compiled[0] if compiled else None)
+
+    @classmethod
+    def from_scan(cls, scan: LibraryScan) -> SidecarPreviewFilter:
+        return cls(
+            media_extensions=scan.media_extensions,
+            patterns=tuple(scan.patterns or ()),
+            min_file_size=scan.min_file_size,
+            blacklist_patterns=tuple(scan.blacklist_patterns or ()),
+            trailer_pattern=scan.trailer_pattern,
+        )
+
+    @classmethod
+    def from_orphan(cls, orphan_scan: OrphanScan) -> SidecarPreviewFilter:
+        return cls(
+            media_extensions=orphan_scan.media_extensions,
+            patterns=tuple(orphan_scan.patterns),
+            min_file_size=orphan_scan.min_file_size,
+            blacklist_patterns=tuple(orphan_scan.blacklist_patterns),
+            trailer_pattern=orphan_scan.trailer_pattern,
+        )
+
+    def accepts(self, path: Path) -> bool:
+        """与扫描侧 `_process_file` 同口径: 无效文件、预告片都不参与预演."""
+        if is_in_trash(path):
+            return False
+        if any(pattern.search(path.name) for pattern in self._blacklist):
+            return False
+        if is_trailer_path(path, self._trailer):
+            return False
+        if is_undersized_video(path, self.min_file_size, self.media_extensions):
+            return False
+        if self.patterns:
+            return any(path.match(pattern) for pattern in self.patterns)
+        return path.suffix.lower() in self.media_extensions
+
+
+@lru_cache(maxsize=256)
+def _unstable_video_name_placeholder(template: str) -> str | None:
+    """只看模板最后一段; 目录段里的元数据变量不影响落盘文件名."""
+    filename = template.replace("\\", "/").rsplit("/", 1)[-1]
+    for body in _PLACEHOLDER_RE.findall(filename):
+        name = body.partition("|")[0].partition(":")[0].strip()
+        if name in _UNSTABLE_VIDEO_NAME_PLACEHOLDERS:
+            return name
+    return None
 
 
 @lru_cache(maxsize=256)

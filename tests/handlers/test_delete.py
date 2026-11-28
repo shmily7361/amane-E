@@ -879,6 +879,26 @@ def test_orphan_companion_is_reverified_against_templates(tmp_path: Path) -> Non
     assert delete_module._reverify.sync(entry, probe=probe, container=None) == "附属文件已符合模板"
 
 
+def test_orphan_companion_reverify_excludes_undersized_video(tmp_path: Path) -> None:
+    """复验与扫描同口径: 小视频不能让它的 sidecar 被复验拒绝."""
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "A-001.mp4").write_bytes(b"video")
+    (root / "A-002.mp4").write_bytes(b"tiny")
+    sidecar = root / "A-002.nfo"
+    sidecar.write_bytes(b"nfo")
+    orphan_scan = _orphan_scan(root, min_file_size=1024)
+    probe = delete_module._MediaProbe(orphan_scan=orphan_scan)
+    entry = InventoryEntry(
+        path=sidecar,
+        kind=InventoryEntryKind.FILE,
+        reason=InventoryReason.ORPHAN_COMPANION,
+        size=sidecar.stat().st_size,
+    )
+
+    assert delete_module._reverify.sync(entry, probe=probe, container=None) is None
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 无 POSIX 权限位")
 @pytest.mark.parametrize(
     ("mode", "expected"),
