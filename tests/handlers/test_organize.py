@@ -880,7 +880,7 @@ async def test_organize_and_delete_do_not_overlap(
 async def test_organize_moves_same_dir_subtitles(
     repo: Repository, resource_store: ResourceStore, tmp_path: Path
 ) -> None:
-    """同目录多个字幕全部搬走, 保持原文件名."""
+    """同目录多个字幕全部搬走, 按默认模板改为落盘视频名."""
     lib_root = tmp_path / "lib"
     src_dir = lib_root / "incoming"
     src_dir.mkdir(parents=True)
@@ -907,8 +907,8 @@ async def test_organize_moves_same_dir_subtitles(
 
     dest_dir = lib_root / "Studio" / "NSFS-039"
     assert (dest_dir / "NSFS-039.mp4").exists()
-    assert (dest_dir / "chs.srt").read_text() == "sub1"
-    assert (dest_dir / "NSFS-039.zh.ass").read_text() == "sub2"
+    assert (dest_dir / "NSFS-039.srt").read_text() == "sub1"
+    assert (dest_dir / "NSFS-039.ass").read_text() == "sub2"
     assert (src_dir / "readme.txt").exists()
     assert not (src_dir / "chs.srt").exists()
 
@@ -944,9 +944,10 @@ async def test_organize_subtitles_follow_cd(repo: Repository, resource_store: Re
     assert result.result.failed == 0
 
     dest_dir = lib_root / "Studio" / "NSFS-039"
-    assert (dest_dir / "a-CD1.srt").read_text() == "cd1sub"
-    assert (dest_dir / "chs.srt").read_text() == "unparsed"
-    assert (dest_dir / "b-CD2.ass").read_text() == "cd2sub"
+    assert (dest_dir / "NSFS-039-CD1.srt").read_text() == "cd1sub"
+    assert (dest_dir / "NSFS-039-CD2.ass").read_text() == "cd2sub"
+    # 默认字幕模板跟随落盘视频名, 解析不出 CD 的 chs.srt 与 CD1 目标同名, 按冲突留在原地.
+    assert (src_dir / "chs.srt").read_text() == "unparsed"
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -1067,14 +1068,14 @@ async def test_organize_pairs_number_and_cd_with_multi_lang(
 
     dest_a = lib_root / "Studio" / "ABC-123"
     dest_b = lib_root / "Studio" / "DEF-456"
-    assert (dest_a / "ABC-123-CD1.chs.srt").read_text() == "a1-chs"
-    assert (dest_a / "ABC-123-CD1.en.srt").read_text() == "a1-en"
-    assert (dest_a / "ABC-123-CD2.chs.srt").read_text() == "a2-chs"
-    assert (dest_a / "ABC-123-CD2.en.srt").read_text() == "a2-en"
+    # 默认字幕模板跟随落盘视频名, 同一集的多语字幕会撞名; 先到者保留, 其余留在原地.
+    assert (dest_a / "ABC-123-CD1.srt").read_text() == "a1-chs"
+    assert (dest_a / "ABC-123-CD2.srt").read_text() == "a2-chs"
     assert (dest_b / "DEF-456-CD1.srt").read_text() == "d1-sub"
     assert (dest_b / "DEF-456-CD2.ass").read_text() == "d2-sub"
     assert not (dest_a / "DEF-456-CD1.srt").exists()
-    assert not (dest_b / "ABC-123-CD1.chs.srt").exists()
+    assert not (src_dir / "ABC-123-CD1.chs.srt").exists()
+    assert (src_dir / "ABC-123-CD1.en.srt").exists()
 
 
 @pytest.mark.asyncio(loop_scope="function")

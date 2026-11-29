@@ -8,7 +8,7 @@
 - 清理：黑名单视频仍保护所在目录
 - 库设置新增「根目录视频保护子目录」开关（默认开启），关闭后根目录平铺视频不再保护同级子目录
 - 清理：按媒体库附属资源模板「整理后反选」识别孤立 NFO / 海报 / 背景 / 封面 / 字幕文件，清理与模板命名不一致的冗余资源
-- 默认附属资源模板改为跟随落盘视频名（`-thumb` / `-poster` / `-fanart`、剧照 `fanart {index_padded}.jpg`、`trailers/trailer.mp4`、`{video_name}.{ext}` 字幕）
+- 默认附属资源模板改为跟随落盘视频名（`-thumb` / `-poster` / `-fanart`、剧照 `fanart {index_padded}.jpg`、`trailers/trailer.mp4`、`{video_name}.{ext}` 字幕）；存量库的空模板由迁移回填为旧默认值，升级不会静默换名，想要新规则需手动改库模板并重新整理
 - Docker 镜像默认时区为 `Asia/Shanghai`，可用 `-e TZ=...` 覆盖
 - 合并上游 v0.29.0 之后的修复（#816 / #818 / #820 / #821）
 

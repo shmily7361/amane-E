@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -462,7 +463,7 @@ class TestOrphanSidecars:
         for name in ("ABC-123.nfo", "poster.jpg", "ABC-123.srt"):
             _touch(lib / "old" / name, size=2048)
 
-        def _fail(self, video: Path, library_root: Path, **kwargs: object) -> frozenset[Path] | None:
+        def _fail(self, video: Path, library_root: Path, **kwargs: Any) -> frozenset[Path] | None:
             return None
 
         monkeypatch.setattr(SidecarTemplateSet, "expected_paths", _fail)
@@ -475,7 +476,7 @@ class TestOrphanSidecars:
         _touch(lib / "old" / "ABC-123.mp4", size=2048)
         _touch(lib / "old" / "ABC-123.nfo", size=2048)
 
-        def _broken(video: Path, **kwargs: object) -> object:
+        def _broken(video: Path, **kwargs: Any) -> object:
             raise RuntimeError("simulated parse failure")
 
         monkeypatch.setattr(sidecars_module, "parse_file_info", _broken)
@@ -489,7 +490,7 @@ class TestOrphanSidecars:
         calls: list[Path] = []
         original = SidecarTemplateSet.expected_paths
 
-        def _count(self, video: Path, library_root: Path, **kwargs: object) -> frozenset[Path] | None:
+        def _count(self, video: Path, library_root: Path, **kwargs: Any) -> frozenset[Path] | None:
             calls.append(video)
             return original(self, video, library_root, **kwargs)
 
