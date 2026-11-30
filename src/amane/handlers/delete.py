@@ -122,7 +122,14 @@ class DeleteHandler(TaskHandler[DeletePayload, DeleteResult]):
             patterns=inventory.patterns,
         )
         # 复验的探测按目录记忆: 同一目录下的条目走的是同一趟路, 网络盘上这是删除的主要开销.
-        probe = _MediaProbe(orphan_scan=orphan_scan) if orphan_scan is not None else None
+        probe = (
+            _MediaProbe(
+                orphan_scan=orphan_scan,
+                subtitle_extensions=frozenset(ext.lower() for ext in library.subtitle_extensions),
+            )
+            if orphan_scan is not None
+            else None
+        )
         tally = DeleteTally()
         removed_paths: list[Path] = []
         reverify_rejected = 0
@@ -296,6 +303,8 @@ class _MediaProbe:
     """
 
     orphan_scan: OrphanScan
+    subtitle_extensions: frozenset[str] | None = None
+    """库配置的原始字幕扩展名; OrphanScan 会合并内置默认, 不能用来判断库是否关闭字幕发现."""
     levels: dict[Path, _LevelFacts] = field(default_factory=dict)
     subtrees: dict[Path, str | None] = field(default_factory=dict)
     sidecars: dict[Path, frozenset[Path] | None] = field(default_factory=dict)
@@ -343,14 +352,21 @@ class _MediaProbe:
             if self.preview_filter is None:
                 self.preview_filter = SidecarPreviewFilter.from_orphan(self.orphan_scan)
             videos = [child for child in children if child.is_file() and self.preview_filter.accepts(child)]
-            has_external_subtitle = any(
-                child.is_file() and child.suffix.lower() in templates.subtitle_extensions for child in children
+            subtitle_extensions = (
+                self.subtitle_extensions
+                if self.subtitle_extensions is not None
+                else frozenset(ext.lower() for ext in templates.subtitle_extensions)
             )
+            subtitle_sources = [
+                child for child in children if child.is_file() and child.suffix.lower() in subtitle_extensions
+            ]
+            has_external_subtitle = bool(subtitle_sources)
             previews = [
                 templates.expected_paths(
                     video,
                     self.orphan_scan.library_root,
                     has_external_subtitle=has_external_subtitle,
+                    subtitle_sources=subtitle_sources,
                 )
                 for video in videos
             ]

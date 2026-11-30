@@ -30,7 +30,10 @@ _LEGACY = {
 
 
 def upgrade() -> None:
-    assignments = ", ".join(f"{column} = COALESCE({column}, :{column})" for column in _LEGACY)
+    # 空串与 NULL 一样等价于「用默认模板」, 一并回填, 否则升级后仍会静默换成新默认.
+    assignments = ", ".join(
+        f"{column} = CASE WHEN {column} IS NULL OR {column} = '' THEN :{column} ELSE {column} END" for column in _LEGACY
+    )
     op.execute(sa.text(f"UPDATE libraries SET {assignments}").bindparams(**_LEGACY))
 
 

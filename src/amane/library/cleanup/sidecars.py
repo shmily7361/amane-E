@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -106,11 +107,13 @@ class SidecarTemplateSet:
         library_root: Path,
         *,
         has_external_subtitle: bool = False,
+        subtitle_sources: Sequence[Path] = (),
     ) -> frozenset[Path] | None:
         """预演整理后应落盘的附属文件; None 表示无法预演, 调用方应保守保留.
 
         目录仍取视频当前所在目录 (保持「同层判定」), 只把 `{video_name}` 换成视频模板
-        渲染出的落盘名 — 待整理目录的旧命名才是应该被清掉的那一批.
+        渲染出的落盘名 — 待整理目录的旧命名才是应该被清掉的那一批. 字幕模板使用
+        `{raw_srt_name}` 时, 用同目录真实字幕源 stem 预演, 不拿落盘视频名冒充源名.
         """
         unstable = _unstable_video_name_placeholder(self.video_template)
         if unstable is not None:
@@ -141,15 +144,19 @@ class SidecarTemplateSet:
                     return None
                 if rendered.parent == video.parent:
                     expected.add(rendered)
+            # {video_name} 模板只看落盘视频名; {raw_srt_name} 模板必须按真实字幕源 stem.
+            # 两者一起预演, 多渲染出的路径只是保守保留, 不会把落盘结果判错.
+            subtitle_stems = dict.fromkeys([landed_video.stem, *(source.stem for source in subtitle_sources)])
             for ext in self.subtitle_extensions:
-                # 这里取落盘视频名而不是字幕源名: 依赖字幕模板使用 {video_name} (新默认值).
-                # 若模板改回 {raw_srt_name}, 应按整理侧语义取同目录字幕源 stem.
-                variables = {**ctx.variables, "ext": ext.lstrip(".").lower(), "raw_srt_name": landed_video.stem}
-                rendered = _engine(self.subtitle).resolve(TemplateContext.from_mapping(variables), library_root, None)
-                if rendered is None:
-                    return None
-                if rendered.parent == video.parent:
-                    expected.add(rendered)
+                for stem in subtitle_stems:
+                    variables = {**ctx.variables, "ext": ext.lstrip(".").lower(), "raw_srt_name": stem}
+                    rendered = _engine(self.subtitle).resolve(
+                        TemplateContext.from_mapping(variables), library_root, None
+                    )
+                    if rendered is None:
+                        return None
+                    if rendered.parent == video.parent:
+                        expected.add(rendered)
             return frozenset(expected)
         except Exception as exc:  # 解析 / 模板 / 路径任一步失败都不能让整次扫描失败
             logger.warning("sidecar preview failed", video=str(video), error=str(exc))

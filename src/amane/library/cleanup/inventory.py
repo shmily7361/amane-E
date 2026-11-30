@@ -233,6 +233,8 @@ class _ScanState:
     """带残留判定时非空; 缺省不判定, 与既有调用方兼容."""
     now: float = 0.0
     """一次扫描只取一个时刻: 否则同一份清单里两个目录会按不同时刻判定冷却期."""
+    subtitle_extensions: frozenset[str] = frozenset()
+    """库配置的外挂字幕扩展名; 空集表示库关闭字幕发现, 不合并内置默认值."""
     trailer_matcher: Pattern[str] | None = None
     """预告片正则只编译一次: 判定在万级子项上反复调用."""
 
@@ -301,6 +303,7 @@ def scan_inventory(
     recursive: bool,
     patterns: Sequence[str],
     scan: LibraryScan,
+    subtitle_extensions: Sequence[str] | None = None,
     source: InventorySource = InventorySource.RULES,
     limit: int = MAX_INVENTORY_ENTRIES,
     collect_media: bool = False,
@@ -317,6 +320,7 @@ def scan_inventory(
     - 读不到的目录与 stat 失败的文件只计数, 其余子项继续.
     - 达到条目上限后不再登记条目, 但遍历照常走完 (媒体命中必须完整), 并记下未纳入的候选数.
     - `orphan_scan` 非空时额外把「只含附属文件的目录」登记为一条目录条目, 见 `orphan.py`.
+    - `subtitle_extensions` 用库配置的原值 (空列表表示关闭字幕发现), 不从 `OrphanScan` 合并的内置默认推断 `sub?`.
     """
     try:
         scope_mtime = scope_dir.lstat().st_mtime
@@ -329,6 +333,10 @@ def scan_inventory(
         collect_media=collect_media,
         orphan_scan=orphan_scan,
         now=now if now is not None else _utcnow().timestamp(),
+        subtitle_extensions=frozenset(
+            ext.lower()
+            for ext in (subtitle_extensions if subtitle_extensions is not None else scan.subtitle_extensions)
+        ),
         trailer_matcher=orphan_scan.trailer_matcher() if orphan_scan is not None else None,
     )
     result = _walk(scope_dir, state=state, scan=scan, recursive=recursive, ancestor_has_media=False)
@@ -397,12 +405,6 @@ def _walk(
     level_media = False
     level_veto = False
     level_has_subtitle = False
-    # 字幕扩展名取自库配置 (OrphanScan 必带), 不能依赖调用方是否给 LibraryScan 传过同名参数.
-    subtitle_extensions = (
-        frozenset(ext.lower() for ext in state.orphan_scan.subtitle_extensions)
-        if state.orphan_scan is not None
-        else frozenset()
-    )
     level_newest_mtime = 0.0
     subtree_media = False
     explainable = True
@@ -419,6 +421,7 @@ def _walk(
     noise: list[tuple[Path, os.stat_result]] = []
     video_paths: list[Path] = []
     pending_sidecars: list[tuple[Path, os.stat_result]] = []
+    subtitle_sources: list[Path] = []
     # 分两趟: 先确定本层有没有媒体, 再递归子目录. 本层媒体是子目录的「祖先直接子项含媒体」,
     # 边遍历边传递会让排在媒体之前的子目录漏掉这个条件 (目录枚举顺序不保证). 本层媒体与
     # 最新 mtime 在第一个循环里一并算出, 不为此重扫子项.
@@ -440,8 +443,9 @@ def _walk(
         level_newest_mtime = max(level_newest_mtime, child_stat.st_mtime)
         newest_mtime = max(newest_mtime, child_stat.st_mtime)
         is_dir = stat.S_ISDIR(child_stat.st_mode)
-        if not is_dir and path.suffix.lower() in subtitle_extensions:
+        if not is_dir and path.suffix.lower() in state.subtitle_extensions:
             level_has_subtitle = True
+            subtitle_sources.append(path)
         # 判定顺序是契约的一部分: 系统产物先于媒体判据 (._x.mp4 是伴生文件, 不是视频),
         # 媒体先于白名单 (用户可以把 .mp4 写进 subtitle_extensions).
         junk = classify_junk(path, is_dir=is_dir)
@@ -527,6 +531,7 @@ def _walk(
                 video,
                 orphan_scan.library_root,
                 has_external_subtitle=level_has_subtitle,
+                subtitle_sources=subtitle_sources,
             )
             for video in video_paths
         )

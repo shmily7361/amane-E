@@ -86,6 +86,7 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
                     recursive=payload.recursive if payload.recursive is not None else True,
                     patterns=payload.patterns or [],
                     scan=scan,
+                    subtitle_extensions=library.subtitle_extensions if library is not None else (),
                     collect_media=True,
                     orphan_scan=(
                         OrphanScan.from_library(

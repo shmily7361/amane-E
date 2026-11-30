@@ -105,6 +105,7 @@ def _scan(
             min_file_size=min_file_size,
             subtitle_extensions=subtitles if subtitles is not None else DEFAULT_SUBTITLE_EXTENSIONS,
         ),
+        subtitle_extensions=subtitles if subtitles is not None else DEFAULT_SUBTITLE_EXTENSIONS,
         limit=limit,
         orphan_scan=_orphan_scan(
             lib,
@@ -427,6 +428,25 @@ class TestOrphanSidecars:
         assert templates.poster == "{link_dir}/{video_name}-poster.jpg"
         assert templates.nfo == NFO_TEMPLATE_DEFAULT
         assert templates.subtitle_extensions == (".srt",)
+
+    def test_raw_srt_name_template_uses_actual_subtitle_source(self, tmp_path: Path) -> None:
+        """存量库的 {raw_srt_name} 字幕模板按字幕源名判定, 不能拿落盘视频名冒充."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123-C.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123.srt", size=2048)
+        _touch(lib / "old" / "ABC-123-C.nfo", size=2048)
+        templates = SidecarTemplateSet(subtitle="{link_dir}/{raw_srt_name}.{ext}")
+
+        assert _reasons(_scan(lib, templates=templates), lib) == {}
+
+    def test_disabled_subtitle_discovery_does_not_drive_sub_flag(self, tmp_path: Path) -> None:
+        """库关闭字幕发现时, 磁盘上的字幕不能把 sub? 推成 C."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123.srt", size=2048)
+        _touch(lib / "old" / "ABC-123.nfo", size=2048)
+
+        assert _reasons(_scan(lib, subtitles=[]), lib) == {}
 
     def test_external_subtitle_feeds_sub_flag(self, tmp_path: Path) -> None:
         """同目录有字幕时, 预演应按整理后的 -C 视频名判定."""

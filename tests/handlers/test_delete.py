@@ -879,6 +879,27 @@ def test_orphan_companion_is_reverified_against_templates(tmp_path: Path) -> Non
     assert delete_module._reverify.sync(entry, probe=probe, container=None) == "附属文件已符合模板"
 
 
+def test_reverify_uses_library_subtitle_extensions(tmp_path: Path) -> None:
+    """复验按库配置的字幕扩展名推导 sub?, 不能用 OrphanScan 合并后的内置默认."""
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "ABC-123.mp4").write_bytes(b"video")
+    (root / "ABC-123.srt").write_bytes(b"sub")
+    (root / "ABC-123.nfo").write_bytes(b"nfo")
+    sidecar = root / "ABC-123-C.nfo"
+    sidecar.write_bytes(b"stale")
+    orphan_scan = _orphan_scan(root)
+    probe = delete_module._MediaProbe(orphan_scan=orphan_scan, subtitle_extensions=frozenset())
+    entry = InventoryEntry(
+        path=sidecar,
+        kind=InventoryEntryKind.FILE,
+        reason=InventoryReason.ORPHAN_COMPANION,
+        size=sidecar.stat().st_size,
+    )
+
+    assert delete_module._reverify.sync(entry, probe=probe, container=None) is None
+
+
 def test_orphan_companion_reverify_excludes_undersized_video(tmp_path: Path) -> None:
     """复验与扫描同口径: 小视频不能让它的 sidecar 被复验拒绝."""
     root = tmp_path / "lib"
