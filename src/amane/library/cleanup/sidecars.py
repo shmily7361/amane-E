@@ -25,6 +25,7 @@ from ...organize.path_templates import (
     THUMB_TEMPLATE_DEFAULT,
     VIDEO_TEMPLATE_DEFAULT,
 )
+from ...organize.subtitles import belongs
 from ...organize.template import PathEngine, TemplateContext
 from ...parsing import split_number
 from ...parsing.file_info import FileInfo, parse_file_info
@@ -74,6 +75,24 @@ _UNSTABLE_VIDEO_NAME_PLACEHOLDERS = frozenset(
         "mosaic?",
     }
 )
+# 附属资源模板里这些变量在清理阶段拿不到刮削结果; 目录段也要查, 否则渲染到别的目录时
+# 期望项会被 parent 检查整个丢掉, 同层的有效文件反而被判成孤立.
+_UNSTABLE_SIDECAR_PLACEHOLDERS = frozenset(
+    {
+        "title",
+        "actor",
+        "actors",
+        "actress",
+        "actresses",
+        "studio",
+        "publisher",
+        "series",
+        "year",
+        "release",
+        "index",
+        "index_padded",
+    }
+)
 _PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 
 
@@ -107,7 +126,8 @@ class SidecarTemplateSet:
         library_root: Path,
         *,
         has_external_subtitle: bool = False,
-        subtitle_sources: Sequence[Path] = (),
+        subtitle_sources: Sequence[tuple[Path, FileInfo]] = (),
+        video_info: FileInfo | None = None,
     ) -> frozenset[Path] | None:
         """预演整理后应落盘的附属文件; None 表示无法预演, 调用方应保守保留.
 
@@ -117,11 +137,20 @@ class SidecarTemplateSet:
         """
         unstable = _unstable_video_name_placeholder(self.video_template)
         if unstable is not None:
-            _warn_unstable_once(self.video_template, unstable)
+            _warn_unstable_once(self.video_template, unstable, "video")
             return None
+        for template in (self.nfo, self.thumb, self.poster, self.fanart, self.subtitle):
+            unstable = _unstable_sidecar_placeholder(template)
+            if unstable is not None:
+                _warn_unstable_once(template, unstable, "sidecar")
+                return None
         try:
             # 整理侧从库记录拿 `has_external_subtitle`; 清理阶段用同目录是否有字幕等价推导.
-            info = parse_file_info(video, has_external_subtitle=has_external_subtitle)
+            info = (
+                video_info
+                if video_info is not None
+                else parse_file_info(video, has_external_subtitle=has_external_subtitle)
+            )
             ctx = TemplateContext.from_mapping(self._variables(video, library_root, info))
             landing = _engine(self.video_template).resolve(ctx, library_root, None)
             # 整理侧对空模板同样报错: 渲染成库根时 landing.name 是目录名, 不能拿它当视频名.
@@ -144,9 +173,13 @@ class SidecarTemplateSet:
                     return None
                 if rendered.parent == video.parent:
                     expected.add(rendered)
-            # {video_name} 模板只看落盘视频名; {raw_srt_name} 模板必须按真实字幕源 stem.
-            # 两者一起预演, 多渲染出的路径只是保守保留, 不会把落盘结果判错.
-            subtitle_stems = dict.fromkeys([landed_video.stem, *(source.stem for source in subtitle_sources)])
+            # {video_name} 模板只渲染一次; {raw_srt_name} 模板才按真实字幕源 stem 逐个渲染.
+            # 字幕源已由调用方按番号建索引并用 belongs 精筛, 这里只取属于本视频的候选.
+            needs_src = "{raw_srt_name}" in self.subtitle
+            stems = [landed_video.stem]
+            if needs_src:
+                stems.extend(source.stem for source, sub_info in subtitle_sources if belongs(info, sub_info))
+            subtitle_stems = dict.fromkeys(stems)
             for ext in self.subtitle_extensions:
                 for stem in subtitle_stems:
                     variables = {**ctx.variables, "ext": ext.lstrip(".").lower(), "raw_srt_name": stem}
@@ -293,11 +326,21 @@ def _unstable_video_name_placeholder(template: str) -> str | None:
     return None
 
 
+def _unstable_sidecar_placeholder(template: str) -> str | None:
+    """整条模板都要检查: 目录段引用刮削变量同样会让期望路径落在别的目录."""
+    for body in _PLACEHOLDER_RE.findall(template):
+        name = body.partition("|")[0].partition(":")[0].strip()
+        if name in _UNSTABLE_SIDECAR_PLACEHOLDERS:
+            return name
+    return None
+
+
 @lru_cache(maxsize=256)
-def _warn_unstable_once(template: str, placeholder: str) -> None:
+def _warn_unstable_once(template: str, placeholder: str, kind: str = "video") -> None:
     """模板配置问题只告警一次, 不按视频刷屏."""
     logger.warning(
-        "sidecar preview skipped unstable video template",
+        "sidecar preview skipped unstable template",
+        kind=kind,
         template=template,
         placeholder=placeholder,
     )

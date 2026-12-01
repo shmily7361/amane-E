@@ -429,6 +429,31 @@ class TestOrphanSidecars:
         assert templates.nfo == NFO_TEMPLATE_DEFAULT
         assert templates.subtitle_extensions == (".srt",)
 
+    def test_sidecar_template_with_scrape_placeholder_keeps_all(self, tmp_path: Path) -> None:
+        """附件模板引用刮削元数据时不可预演, 整层保守保留."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "某部作品.nfo", size=2048)
+        _touch(lib / "old" / "2023-thumb.jpg", size=2048)
+        templates = SidecarTemplateSet(
+            nfo="{link_dir}/{title}.nfo",
+            thumb="{link_dir}/{year}-thumb.jpg",
+        )
+
+        assert _reasons(_scan(lib, templates=templates), lib) == {}
+
+    def test_raw_srt_name_template_ignores_unrelated_subtitle(self, tmp_path: Path) -> None:
+        """存量字幕模板只认属于本视频的字幕源, 无关番号字幕仍应清理."""
+        lib = tmp_path / "lib"
+        _touch(lib / "old" / "ABC-123.mp4", size=2048)
+        _touch(lib / "old" / "ABC-123.srt", size=2048)
+        _touch(lib / "old" / "DEF-999.srt", size=2048)
+        templates = SidecarTemplateSet(subtitle="{link_dir}/{raw_srt_name}.{ext}")
+
+        reasons = _reasons(_scan(lib, templates=templates), lib)
+
+        assert reasons == {"old/DEF-999.srt": InventoryReason.ORPHAN_COMPANION}
+
     def test_raw_srt_name_template_uses_actual_subtitle_source(self, tmp_path: Path) -> None:
         """存量库的 {raw_srt_name} 字幕模板按字幕源名判定, 不能拿落盘视频名冒充."""
         lib = tmp_path / "lib"
@@ -493,13 +518,17 @@ class TestOrphanSidecars:
     def test_parse_failure_does_not_abort_scan(self, tmp_path: Path, monkeypatch) -> None:
         """P1 回归: 解析异常只让本次预演不可信, 扫描照常完成."""
         lib = tmp_path / "lib"
+        from amane.library.cleanup import inventory as inventory_module
+
         _touch(lib / "old" / "ABC-123.mp4", size=2048)
         _touch(lib / "old" / "ABC-123.nfo", size=2048)
+        _touch(lib / "old" / "poster.jpg", size=2048)
 
         def _broken(video: Path, **kwargs: Any) -> object:
             raise RuntimeError("simulated parse failure")
 
         monkeypatch.setattr(sidecars_module, "parse_file_info", _broken)
+        monkeypatch.setattr(inventory_module, "parse_file_info", _broken)
 
         assert _reasons(_scan(lib), lib) == {}
 

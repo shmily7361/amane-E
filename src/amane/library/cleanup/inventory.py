@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from ...parsing import parse_file_info
 from ...utils.path import is_name_surrogate, path_key
 from ...utils.threads import in_thread
 from ..rules import TRASH_DIRNAME
@@ -34,6 +35,8 @@ from .orphan import (
 
 if TYPE_CHECKING:
     from re import Pattern
+
+    from ...parsing.file_info import FileInfo
 
 logger = structlog.get_logger()
 
@@ -421,7 +424,7 @@ def _walk(
     noise: list[tuple[Path, os.stat_result]] = []
     video_paths: list[Path] = []
     pending_sidecars: list[tuple[Path, os.stat_result]] = []
-    subtitle_sources: list[Path] = []
+    subtitle_sources: list[tuple[Path, FileInfo]] = []
     # 分两趟: 先确定本层有没有媒体, 再递归子目录. 本层媒体是子目录的「祖先直接子项含媒体」,
     # 边遍历边传递会让排在媒体之前的子目录漏掉这个条件 (目录枚举顺序不保证). 本层媒体与
     # 最新 mtime 在第一个循环里一并算出, 不为此重扫子项.
@@ -445,7 +448,11 @@ def _walk(
         is_dir = stat.S_ISDIR(child_stat.st_mode)
         if not is_dir and path.suffix.lower() in state.subtitle_extensions:
             level_has_subtitle = True
-            subtitle_sources.append(path)
+            try:
+                subtitle_sources.append((path, parse_file_info(path)))
+            except Exception:
+                # 解析失败只让这条字幕不参与按番号精筛; 不能用异常打断整层扫描.
+                logger.debug("subtitle parse failed for sidecar preview", path=str(path), exc_info=True)
         # 判定顺序是契约的一部分: 系统产物先于媒体判据 (._x.mp4 是伴生文件, 不是视频),
         # 媒体先于白名单 (用户可以把 .mp4 写进 subtitle_extensions).
         junk = classify_junk(path, is_dir=is_dir)
@@ -526,15 +533,26 @@ def _walk(
     templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
     expected: tuple[frozenset[Path], ...] = ()
     if orphan_scan is not None and templates is not None and pending_sidecars and video_paths:
-        previews = tuple(
-            templates.expected_paths(
+        # 层内先按番号分桶, 每个视频只看同番号字幕; expected_paths 再用 belongs 精筛 CD.
+        subs_by_number: dict[str, list[tuple[Path, FileInfo]]] = {}
+        for source, sub_info in subtitle_sources:
+            subs_by_number.setdefault((sub_info.number or "").casefold(), []).append((source, sub_info))
+
+        def _preview(video: Path) -> frozenset[Path] | None:
+            try:
+                info = parse_file_info(video, has_external_subtitle=level_has_subtitle)
+            except Exception:
+                info = None
+            owned = subs_by_number.get((info.number or "").casefold(), ()) if info is not None else ()
+            return templates.expected_paths(
                 video,
                 orphan_scan.library_root,
                 has_external_subtitle=level_has_subtitle,
-                subtitle_sources=subtitle_sources,
+                subtitle_sources=owned,
+                video_info=info,
             )
-            for video in video_paths
-        )
+
+        previews = tuple(_preview(video) for video in video_paths)
         # 任一视频无法预演就整体保守保留: 失败的模板不能反过来把同目录文件全判成孤立.
         if all(preview is not None for preview in previews):
             expected = tuple(preview for preview in previews if preview is not None)

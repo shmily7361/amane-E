@@ -38,7 +38,7 @@ def discover_subtitles(video_path: Path, extensions: Sequence[str], video: FileI
             continue
         if child.suffix.lower() not in exts:
             continue
-        if _belongs(video, parse_file_info(text=child.name)):
+        if belongs(video, parse_file_info(text=child.name)):
             found.append(child)
     found.sort(key=lambda p: p.name.casefold())
     return found
@@ -101,7 +101,7 @@ def place_subtitles(
     return conflicted
 
 
-def _belongs(video: FileInfo, sub: FileInfo) -> bool:
+def belongs(video: FileInfo, sub: FileInfo) -> bool:
     if sub.number is not None and (video.number is None or sub.number.casefold() != video.number.casefold()):
         return False
     return _cd_belongs(video.cd, sub.cd)

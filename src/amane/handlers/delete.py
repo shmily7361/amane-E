@@ -28,6 +28,7 @@ from ..library import (
     same_path,
 )
 from ..library.cleanup.orphan import JunkKind, classify_junk
+from ..parsing import parse_file_info
 from ..utils.path import is_name_surrogate, path_key
 from ..utils.threads import in_thread, path_is_dir
 from ._common import LibraryTaskLocks
@@ -357,9 +358,14 @@ class _MediaProbe:
                 if self.subtitle_extensions is not None
                 else frozenset(ext.lower() for ext in templates.subtitle_extensions)
             )
-            subtitle_sources = [
-                child for child in children if child.is_file() and child.suffix.lower() in subtitle_extensions
-            ]
+            subtitle_sources = []
+            for child in children:
+                if not child.is_file() or child.suffix.lower() not in subtitle_extensions:
+                    continue
+                try:
+                    subtitle_sources.append((child, parse_file_info(child)))
+                except Exception:
+                    logger.debug("subtitle parse failed for sidecar reverify", path=str(child), exc_info=True)
             has_external_subtitle = bool(subtitle_sources)
             previews = [
                 templates.expected_paths(
