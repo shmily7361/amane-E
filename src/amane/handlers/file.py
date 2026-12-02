@@ -1,11 +1,9 @@
 import os
 import shutil
 from collections.abc import AsyncGenerator, Sequence
-from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
 import structlog
 
@@ -283,7 +281,9 @@ async def commit_organized_media_file(
 ) -> None:
     """整理后的路径仍在本库内才改 path; 已离开本库且源路径不在磁盘上则删行.
 
-    目标路径已被另一行占用时删本行; 占用行缺少刮削字段则从本行补上.
+    目标路径已被另一行占用时删本行, 占用行缺少刮削字段则从本行补上. 占用判定经
+    ``update_media_file_path`` 与写入同处一个事务: 同一批里的两行落到同一目标时, 后一行
+    拿到占用行而不是 UNIQUE 失败, 整理不会整体中断.
     """
     if media.id is None:
         return
@@ -293,13 +293,13 @@ async def commit_organized_media_file(
             await repo.delete_media_file(media.id)
         return
 
-    occupant = await repo.get_media_file_by_path(str(placed))
-    if occupant is None or occupant.id == media.id:
-        updated = await repo.update_media_file(media.id, path=str(placed))
-        if updated is not None and library is not None:
-            await refresh_external_subtitle(repo, updated, library)
+    write = await repo.update_media_file_path(media.id, str(placed))
+    if write.updated is not None:
+        if library is not None:
+            await refresh_external_subtitle(repo, write.updated, library)
         return
-    if occupant.id is None:
+    occupant = write.occupant
+    if occupant is None or occupant.id is None:
         return
     occupant_updates: MediaFileUpdates = {}
     if occupant.metadata_id is None and media.metadata_id is not None:
@@ -343,13 +343,14 @@ def _write_into_library(source: Path, target: Path) -> None:
     """按新文件落盘库内产物: 模式位与 ACL 由目标目录决定, 不继承源文件.
 
     源在 data 目录, 那里通常只授予容器用户访问; 带上源的元数据会把这张 ACL 搬进媒体库,
-    媒体服务器因此读不到产物. 临时文件加改名保证目标已存在时按新文件原子替换;     源内容或
-    纳秒级 mtime 变化时会重写, 因此重跑整理仍能修好旧产物. 只有「大小与纳秒时间都恰好
-    相同但内容被改坏」这种外部篡改会被短路跳过.
+    媒体服务器因此读不到产物. 先删掉旧产物再新建, 目标已存在时同样按新文件重写, 重跑整理
+    即可修好旧产物. 源内容与纳秒级 mtime 都未变时可短路跳过, 因此以整理来代替大体积附属文件
+    的改名不会重抄一遍; 只有「大小与纳秒时间都恰好相同但内容被改坏」这种外部篡改会被跳过.
 
-    时间戳同步是尽力而为: SMB/CIFS / FAT / 部分 FUSE 挂载可能拒绝设置纳秒时间, 失败时
-    退回"每次都写", 不能因此丢掉产物或让整个 ORGANIZE 任务失败. 网络盘时间精度不足时
-    短路优化同样失效, 但正确性不受影响. 不对大文件做内容哈希.
+    不写临时文件再改名: 网盘挂载 (rclone 等) 对刚写入、尚未提交的对象不支持改名, 而写入
+    本身成功, 改名返回 EIO 会让整个整理任务中断. 目录不可写时删除与写入先后失败, 按失败
+    上报. 时间戳同步是尽力而为: SMB/CIFS / FAT / 部分 FUSE 挂载可能拒绝设置纳秒时间, 失败时
+    仅记 debug, 不丢产物也不让整个 ORGANIZE 任务失败.
     """
     src_stat: os.stat_result | None = None
     try:
@@ -360,27 +361,18 @@ def _write_into_library(source: Path, target: Path) -> None:
     except OSError:
         pass
 
-    tmp = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
     try:
+        target.unlink(missing_ok=True)
+        shutil.copyfile(source, target)
+    except OSError as exc:
+        logger.error("library write failed", source=str(source), target=str(target), error=str(exc))
+        raise
+    # 只同步时间, 不同步 mode: 目标权限仍由媒体库目录决定.
+    if src_stat is not None:
         try:
-            shutil.copyfile(source, tmp)
+            os.utime(target, ns=(src_stat.st_atime_ns, src_stat.st_mtime_ns))
         except OSError as exc:
-            logger.error("library write failed", source=str(source), target=str(target), error=str(exc))
-            raise
-        # 只同步时间, 不同步 mode: 目标权限仍由媒体库目录决定.
-        if src_stat is not None:
-            try:
-                os.utime(tmp, ns=(src_stat.st_atime_ns, src_stat.st_mtime_ns))
-            except OSError as exc:
-                logger.debug("library mtime sync skipped", path=str(target), error=str(exc))
-        try:
-            tmp.replace(target)
-        except OSError as exc:
-            logger.error("library write failed", source=str(source), target=str(target), error=str(exc))
-            raise
-    finally:
-        with suppress(OSError):
-            tmp.unlink(missing_ok=True)
+            logger.debug("library mtime sync skipped", path=str(target), error=str(exc))
 
 
 @in_thread
@@ -432,10 +424,10 @@ def _place_library_images(
         for name, p in extrafanart_targets:
             _write_into_library(p, paths.extrafanart_dir / name)
 
-    # 叠加水印 (thumb / poster).
+    # 叠加水印 (thumb / poster). 无配置时按水印默认关闭处理.
     wm = config.watermark if config is not None else WatermarkConfig()
-    if wm.enabled and file_info is not None:
-        jpeg_quality = config.scraping.jpeg_quality if config is not None else 95
+    if config is not None and wm.enabled and file_info is not None:
+        jpeg_quality = config.scraping.jpeg_quality
         if paths.thumb.exists():
             apply_cover_watermarks_from_info(
                 paths.thumb,

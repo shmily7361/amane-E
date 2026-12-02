@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..db.models import Resource
 from .file_type import detect_media_type, is_image_mime
+from .images import probe_size
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -35,12 +36,33 @@ logger = structlog.get_logger()
 
 RESOURCE_URL_PREFIX = "/api/resources"
 
+# 剧照按站点整批下载, 每张写回记录都要借一条连接. 不设上限时一个几十张的站点会占满连接池
+# (默认 5 + 10), 同进程的整理 / 刮削随后在取连接这一步排队超时. 见 docs/dev/database.md 与 #850.
 EXTRAFANART_CONCURRENCY = 4
-"""同一条目的剧照下载并发上限. 无界 gather 会瞬时借出多条数据库连接, 与 worker 并发叠加后耗尽连接池."""
+"""同一条目的剧照下载并发上限. 由实例级 semaphore 保证, 无界 gather 会瞬时借出多条连接."""
 
 # 上游把已下架资源重定向到 200 的占位图 (DMM 的 now_printing, up-timely 的 noimage) 时不能算获取成功:
 # 否则该 URL 会被判为可用并前置, 前端最终显示占位图本身.
 _PLACEHOLDER_PATH_MARKERS: tuple[str, ...] = ("/now_printing/", "/noimage.")
+
+
+def unscaled_size(record: Resource, path: Path) -> tuple[int, int] | None:
+    """判裁切用的尺寸: 超分就地放大盘上字节, 按记录的倍率除回超分前的尺寸.
+
+    只量盘上那份会让超分过的图在下次物化时按放大后的高度比较, 有缓存时阈值失效. 超分输出是
+    精确整数倍, 除回与当初记下等价, 且对升级前就已超分的行同样成立.
+
+    倍率缺失或非正、盘上读不出尺寸、除回得 0, 一律退回量盘上那份.
+    """
+    size = probe_size(path)
+    if size is None:
+        return None
+    sr = (record.meta or {}).get("sr")
+    scale = sr.get("scale") if isinstance(sr, dict) else None
+    if not isinstance(scale, int) or scale <= 0:
+        return size
+    reduced = (size[0] // scale, size[1] // scale)
+    return reduced if reduced[0] > 0 and reduced[1] > 0 else size
 
 
 def _is_placeholder_url(url: str) -> bool:

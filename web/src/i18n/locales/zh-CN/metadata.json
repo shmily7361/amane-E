@@ -66,7 +66,8 @@
     "actions": "操作",
     "created": "创建时间",
     "updated": "更新时间",
-    "fileCount": "关联文件"
+    "fileCount": "关联文件",
+    "random": "随机"
   },
   "actions": {
     "scrape": "重新刮削",
@@ -219,7 +220,8 @@
   "view": {
     "grid": "海报",
     "list": "列表",
-    "cloud": "词云"
+    "cloud": "词云",
+    "reshuffle": "换一批"
   },
   "favorite": {
     "add": "收藏",
@@ -372,7 +374,8 @@
     "mergeActorFill": "人物信息填补目标的空缺",
     "mergeActorTags": "来源演员的用户标签转移到目标",
     "mergeActorDelete": "来源演员会被删除",
-    "deleteFacetBody": "将从所有影片中移除「{{name}}」, 并加入剔除名单, 后续刮削时自动剔除",
+    "deleteFacetBody": "将从所有影片中移除「{{name}}」",
+    "deleteFacetAddRule": "同时加入剔除名单, 后续刮削时自动剔除",
     "deleteUserTagBody": "确定永久删除用户标签 「{{name}}」？将从所有影片上移除该标签",
     "rulesTitle": "分类规则",
     "rulesHint": "刮削时自动按别名重命名并剔除. 移除规则不会影响现有影片",
