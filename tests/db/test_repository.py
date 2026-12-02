@@ -512,6 +512,7 @@ class TestMediaFileRepo:
         assert (deleted, missing) == (5, 0)
         assert commit_count >= 2  # 5 条按 2 分批, 至少提交两次
 
+    @pytest.mark.asyncio(loop_scope="function")
     async def test_update_path_absorbs_occupant(self, repo: Repository):
         """目标已被另一行占用时交回那一行, 不写本行也不撞 path 的 UNIQUE."""
         first = await repo.create_media_file(library_id=1, path="/video/A.mp4", number="A")
