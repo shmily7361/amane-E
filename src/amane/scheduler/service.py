@@ -454,9 +454,16 @@ class WatcherService:
             if src_route.library_id == dest_route.library_id:
                 if self._accept_cloud_file(dest_route, dest):
                     library = await self._repo.get_library(dest_route.library_id)
-                    updated = await self._repo.update_media_file(media.id, path=str(dest))
-                    if updated is not None and library is not None:
-                        await refresh_external_subtitle(self._repo, updated, library)
+                    write = await self._repo.update_media_file_path(media.id, str(dest))
+                    if write.occupant is not None:
+                        logger.warning(
+                            "cloud rewrite target occupied",
+                            src=media.path,
+                            dest=str(dest),
+                            occupant_id=write.occupant.id,
+                        )
+                    elif write.updated is not None and library is not None:
+                        await refresh_external_subtitle(self._repo, write.updated, library)
                 else:
                     await self._on_file_deleted(Path(media.path))
                 continue
@@ -477,11 +484,21 @@ class WatcherService:
         self._schedule_async(self._on_file_moved(src, dest, library_id))
 
     def _schedule_async(self, coro: Coroutine[Any, Any, Any]) -> None:
+        async def _run() -> None:
+            try:
+                await coro
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # watcher 回调用 ensure_future 起裸任务, 不兜底就只剩 asyncio 的未处理异常日志.
+                logger.exception("scheduled watcher task failed")
+
         try:
             loop = asyncio.get_running_loop()
-            loop.call_soon_threadsafe(asyncio.ensure_future, coro)
+            loop.call_soon_threadsafe(asyncio.ensure_future, _run())
         except RuntimeError:
             logger.warning("no event loop available")
+            coro.close()
 
     async def _on_file_found(self, path: Path, library_id: int) -> None:
         async with _FILE_GATE:
@@ -554,9 +571,21 @@ class WatcherService:
 
         assert media.id is not None
         library = await self._repo.get_library(library_id)
-        updated = await self._repo.update_media_file(media.id, path=dest_str)
-        if updated is not None and library is not None:
-            await refresh_external_subtitle(self._repo, updated, library)
+        write = await self._repo.update_media_file_path(media.id, dest_str)
+        if write.occupant is not None:
+            logger.warning(
+                "file move target occupied",
+                src=src_str,
+                dest=dest_str,
+                media_file_id=media.id,
+                occupant_id=write.occupant.id,
+            )
+            return
+        if write.updated is None:
+            logger.debug("file move source row vanished", src=src_str, dest=dest_str, media_file_id=media.id)
+            return
+        if library is not None:
+            await refresh_external_subtitle(self._repo, write.updated, library)
         logger.info("file path updated", src=src_str, dest=dest_str, media_file_id=media.id)
 
     async def _debounce_loop(self) -> None:

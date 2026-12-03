@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
-from ..config import HotSettings, WatermarkConfig
+from ..config import HotSettings
 from ..db.models import Library, MediaFile
 from ..db.repo_types import MediaFileUpdates
 from ..enums import ActorGender, DownloadableResource, LinkMode
@@ -425,8 +425,8 @@ def _place_library_images(
             _write_into_library(p, paths.extrafanart_dir / name)
 
     # 叠加水印 (thumb / poster). 无配置时按水印默认关闭处理.
-    wm = config.watermark if config is not None else WatermarkConfig()
-    if config is not None and wm.enabled and file_info is not None:
+    if config is not None and config.watermark.enabled and file_info is not None:
+        wm = config.watermark
         jpeg_quality = config.scraping.jpeg_quality
         if paths.thumb.exists():
             apply_cover_watermarks_from_info(

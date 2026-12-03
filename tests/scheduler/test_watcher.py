@@ -22,6 +22,7 @@ from amane.db.repository import Repository
 from amane.enums import LibraryAutomation
 from amane.events import EventBus
 from amane.library import LibraryScan
+from amane.scheduler import service as service_module
 from amane.scheduler.service import WatcherService
 from amane.scheduler.watcher import DEBOUNCE_SECONDS, FileWatcher, _Handler
 from amane.utils.path import path_is_under
@@ -634,6 +635,24 @@ class TestWatcherService:
         assert updated.path == str(dest)
 
     @pytest.mark.asyncio(loop_scope="function")
+    async def test_on_file_moved_with_occupied_destination_keeps_source(
+        self, service, repo: Repository, tmp_path: Path
+    ) -> None:
+        """目标路径已被另一行占用时保留两行原路径, 不让 UNIQUE 冲突冒成未处理任务异常."""
+        src = tmp_path / "old.mp4"
+        dest = tmp_path / "new.mp4"
+        moved = await repo.create_media_file(library_id=1, path=str(src))
+        occupant = await repo.create_media_file(library_id=1, path=str(dest))
+        assert moved.id is not None and occupant.id is not None
+
+        await service._on_file_moved(src, dest, 1)
+
+        kept_moved = await repo.get_media_file(moved.id)
+        kept_occupant = await repo.get_media_file(occupant.id)
+        assert kept_moved is not None and kept_moved.path == str(src)
+        assert kept_occupant is not None and kept_occupant.path == str(dest)
+
+    @pytest.mark.asyncio(loop_scope="function")
     async def test_on_file_moved_untracked_creates_new(self, service, repo: Repository, tmp_path: Path):
         """源文件不在 DB 中时, 视为新文件发现"""
         src = tmp_path / "unknown.mp4"
@@ -644,6 +663,22 @@ class TestWatcherService:
 
         media = await repo.get_media_file_by_path(str(dest))
         assert media is not None
+
+    @pytest.mark.asyncio(loop_scope="function")
+    async def test_schedule_async_logs_task_failure(self, service, monkeypatch: pytest.MonkeyPatch) -> None:
+        """watcher 起的裸任务失败要被记录, 不能变成 asyncio 未处理异常."""
+        logged: list[str] = []
+        monkeypatch.setattr(service_module.logger, "exception", lambda msg, **_: logged.append(msg))
+
+        async def _bad() -> None:
+            raise RuntimeError("simulated watcher failure")
+
+        service._schedule_async(_bad())
+
+        async def _logged() -> bool:
+            return bool(logged)
+
+        assert await await_for(_logged, timeout=1)
 
     @pytest.mark.asyncio(loop_scope="function")
     async def test_add_library_hot(self, service, repo: Repository, tmp_path: Path):
