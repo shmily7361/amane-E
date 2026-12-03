@@ -10,7 +10,7 @@
 - **NFO 评分写法变化**: `<rating>` 改为两位小数, 不再写 `<criticrating>` (项目没有影评人评分来源). 已落盘的 NFO 不会自动重写, 新旧文件会并存; 需要统一时重新整理即可.
 - **删除分类默认不再写剔除规则**: 改为删除时显式勾选; 未勾选只删实体, 该名字在下次刮削时可能重新出现.
 - **迁移链已线性化**: 上游 `140a67ab3526` 在本分支改挂在 `a5caa4fa2379` 之后, 与分支自有 7 条迁移合并为单链 `dc04a8ae624e → … → a5caa4fa2379 → 140a67ab3526 → e23ae9ca4a36 → c9f4a7d1e3b2`. 本分支 0.29 升级直接 `alembic upgrade head`, 容器启动时也会自动迁移.
-- **从官方 0.30 / 0.31 迁到本分支**: 新增兼容迁移 `c9f4a7d1e3b2`, 直接 `alembic upgrade head` 即可幂等补齐分支独有的 `name_mappings` / `pending_writebacks` 表、`libraries` 两个开关列与任务复合索引, 不需要手工 stamp.
+- **从官方 0.30 / 0.31 迁到本分支**: 新增兼容迁移 `c9f4a7d1e3b2`, 直接 `alembic upgrade head` 即可幂等补齐分支独有的 `name_mappings` / `pending_writebacks` 表、`libraries` 两个开关列与任务复合索引, 并按上一版默认值回填官方库的六个模板列, 不需要手工 stamp, 也不会把分支库里显式留空的模板改回旧命名.
 
 ### ✨ 新功能
 

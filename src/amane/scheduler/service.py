@@ -493,11 +493,15 @@ class WatcherService:
                 # watcher 回调用 ensure_future 起裸任务, 不兜底就只剩 asyncio 的未处理异常日志.
                 logger.exception("scheduled watcher task failed")
 
+        runner: Coroutine[Any, Any, None] | None = None
         try:
             loop = asyncio.get_running_loop()
-            loop.call_soon_threadsafe(asyncio.ensure_future, _run())
+            runner = _run()
+            loop.call_soon_threadsafe(asyncio.ensure_future, runner)
         except RuntimeError:
             logger.warning("no event loop available")
+            if runner is not None:
+                runner.close()
             coro.close()
 
     async def _on_file_found(self, path: Path, library_id: int) -> None:

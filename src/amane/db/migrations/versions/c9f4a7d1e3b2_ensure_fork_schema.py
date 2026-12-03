@@ -21,6 +21,17 @@ down_revision: str | None = "e23ae9ca4a36"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+# 官方库的这六列是 NULL, 落盘仍用上一版模板名. 分支库在 a5caa4fa2379 已回填过,
+# 这里只对「进入时没有分支表」的官方库补, 避免把分支里显式留空的新库翻回旧命名.
+_LEGACY_TEMPLATES = {
+    "thumb_template": "{link_dir}/thumb.jpg",
+    "poster_template": "{link_dir}/poster.jpg",
+    "fanart_template": "{link_dir}/fanart.jpg",
+    "extrafanart_name_template": "{index}.jpg",
+    "trailer_template": "{link_dir}/trailer.mp4",
+    "subtitle_template": "{link_dir}/{raw_srt_name}.{ext}",
+}
+
 
 def _indexes(inspector: sa.Inspector, table: str) -> set[str]:
     return {index["name"] for index in inspector.get_indexes(table) if index.get("name")}
@@ -30,6 +41,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     tables = set(inspector.get_table_names())
+    fork_schema_missing = not {"name_mappings", "pending_writebacks"} <= tables
 
     if "pending_writebacks" not in tables:
         op.create_table(
@@ -93,6 +105,13 @@ def upgrade() -> None:
                 server_default=sa.true(),
             ),
         )
+
+    if fork_schema_missing:
+        assignments = ", ".join(
+            f"{column} = CASE WHEN {column} IS NULL OR {column} = '' THEN :{column} ELSE {column} END"
+            for column in _LEGACY_TEMPLATES
+        )
+        op.execute(sa.text(f"UPDATE libraries SET {assignments}").bindparams(**_LEGACY_TEMPLATES))
 
 
 def downgrade() -> None:
