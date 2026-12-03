@@ -116,4 +116,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # 这些对象早于本 revision 就属于分支 schema; 回退时不能删除, 否则分支功能会立刻失效.
+    # 回填的模板值也故意留着: 退回 NULL 等于让官方库改回新默认命名, 反把存量 thumb/poster/fanart
+    # 变孤立; 保留上一版命名在前后两个版本里都能正确识别已落盘的文件.
     pass

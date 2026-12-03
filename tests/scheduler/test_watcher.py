@@ -1,10 +1,13 @@
 """FileWatcher 和 WatcherService 测试"""
 
+import gc
 import shutil
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
+from typing import cast
 
 import pytest
 from watchdog.events import (
@@ -679,6 +682,36 @@ class TestWatcherService:
             return bool(logged)
 
         assert await await_for(_logged, timeout=1)
+
+    def test_schedule_async_closes_both_coroutines_when_loop_dies(
+        self, bus: EventBus, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """loop 在 get_running_loop 与 call_soon_threadsafe 之间关闭时, 两个协程都要 close.
+
+        漏掉其中一个, 回收时会报 "coroutine ... was never awaited", 且原始协程永不执行.
+        """
+        service = WatcherService(cast("Repository", None), bus, use_polling=True)
+
+        class _Dead:
+            def call_soon_threadsafe(self, *_: object) -> None:
+                raise RuntimeError("event loop is closed")
+
+        logged: list[str] = []
+        monkeypatch.setattr(service_module.asyncio, "get_running_loop", lambda: _Dead())
+        monkeypatch.setattr(service_module.logger, "warning", lambda msg, **_: logged.append(msg))
+
+        async def _noop() -> None:
+            return None
+
+        coro = _noop()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            service._schedule_async(coro)
+            gc.collect()
+
+        assert [str(w.message) for w in caught if "never awaited" in str(w.message)] == []
+        assert coro.cr_frame is None
+        assert logged == ["no event loop available"]
 
     @pytest.mark.asyncio(loop_scope="function")
     async def test_add_library_hot(self, service, repo: Repository, tmp_path: Path):

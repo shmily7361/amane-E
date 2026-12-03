@@ -22,6 +22,18 @@ _LEGACY_TEMPLATES = {
 }
 
 
+_TEMPLATE_COLUMNS = tuple(_LEGACY_TEMPLATES)
+
+
+def _read_templates(engine: sa.Engine, name: str) -> dict[str, str | None]:
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(f"SELECT {', '.join(_TEMPLATE_COLUMNS)} FROM libraries WHERE name = :name"),
+            {"name": name},
+        ).one()
+    return dict(zip(_TEMPLATE_COLUMNS, row, strict=True))
+
+
 def _insert_library(db_path: Path, name: str, templates: Mapping[str, str | None]) -> None:
     columns = ", ".join(templates)
     placeholders = ", ".join(f":{column}" for column in templates)
@@ -42,8 +54,10 @@ def test_official_head_gains_fork_only_schema(tmp_path: Path) -> None:
     cfg = alembic_config(db_path)
     command.upgrade(cfg, _PREVIOUS)
     _insert_library(db_path, "official", dict.fromkeys(_LEGACY_TEMPLATES))
+    # 空串与 NULL 同义 (都表示「跟默认模板走」), 不一起回填的话升级后照样换名.
+    _insert_library(db_path, "official_blank", dict.fromkeys(_LEGACY_TEMPLATES, ""))
 
-    # 模拟官方库: 官方迁移链不会创建这些分支对象, 六个模板列也维持 NULL.
+    # 模拟官方库: 官方迁移链不会创建这些分支对象, 六个模板列也维持 NULL / 空串.
     engine = create_engine(f"sqlite:///{db_path}")
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS name_mappings"))
@@ -70,14 +84,8 @@ def test_official_head_gains_fork_only_schema(tmp_path: Path) -> None:
         library_columns = {column["name"] for column in inspector.get_columns("libraries")}
         assert {"allow_metadata_trailer_only", "root_media_protects_subdirs"} <= library_columns
 
-        with engine.connect() as conn:
-            row = conn.execute(
-                text(
-                    "SELECT thumb_template, poster_template, fanart_template, extrafanart_name_template, "
-                    "trailer_template, subtitle_template FROM libraries WHERE name = 'official'"
-                )
-            ).one()
-        assert dict(zip(_LEGACY_TEMPLATES, row, strict=True)) == _LEGACY_TEMPLATES
+        assert _read_templates(engine, "official") == _LEGACY_TEMPLATES
+        assert _read_templates(engine, "official_blank") == _LEGACY_TEMPLATES
     finally:
         engine.dispose()
 
@@ -105,13 +113,6 @@ def test_partial_fork_schema_gains_missing_column_without_template_rewrite(tmp_p
         assert "ix_pending_writebacks_next_attempt_at" in {
             index["name"] for index in inspector.get_indexes("pending_writebacks")
         }
-        with engine.connect() as conn:
-            row = conn.execute(
-                text(
-                    "SELECT thumb_template, poster_template, fanart_template, extrafanart_name_template, "
-                    "trailer_template, subtitle_template FROM libraries WHERE name = 'fork'"
-                )
-            ).one()
-        assert dict(zip(_LEGACY_TEMPLATES, row, strict=True)) == custom
+        assert _read_templates(engine, "fork") == custom
     finally:
         engine.dispose()
