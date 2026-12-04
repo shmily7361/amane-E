@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Amane API",
-    "version": "0.31.0+e0.31"
+    "version": "0.32.0+e0.32"
   },
   "paths": {
     "/api/health": {
@@ -1334,19 +1334,19 @@
         }
       }
     },
-    "/api/metadata/batch/delete": {
+    "/api/metadata/batch": {
       "post": {
         "tags": [
           "metadata"
         ],
-        "summary": "Batch Delete Metadata",
-        "description": "级联行为与单条删除一致; 重复 id 去重后只处理一次.",
-        "operationId": "batch_delete_metadata",
+        "summary": "Batch Metadata",
+        "description": "对一批影片执行同一动作; 单个事务; 不存在的 id 计入 missing 而不报 404.\n\n收藏写入配置 ``feature_tags.favorite`` 名的用户标签, 由服务端现解析名称, 调用方不读配置.\n删除的级联行为与单条删除一致.",
+        "operationId": "batch_metadata",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MetadataBatchIdsRequest"
+                "$ref": "#/components/schemas/MetadataBatchRequest"
               }
             }
           },
@@ -1358,7 +1358,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MetadataBatchDeleteResponse"
+                  "$ref": "#/components/schemas/MetadataBatchResponse"
                 }
               }
             }
@@ -3149,19 +3149,19 @@
         }
       }
     },
-    "/api/actors/batch/clear-person": {
+    "/api/actors/batch": {
       "post": {
         "tags": [
           "actors"
         ],
-        "summary": "Batch Clear Actor Person",
-        "description": "批量清空人物档案并解除全部锁 (保留 ``name`` / ``gender``); 不存在的演员 id 计入 missing.",
-        "operationId": "batch_clear_actor_person",
+        "summary": "Batch Actors",
+        "description": "对一批演员执行同一动作; 单个事务; 不存在的 id 计入 missing 而不报 404.\n\n收藏写入配置 ``feature_tags.favorite`` 名的用户标签, 由服务端现解析名称, 调用方不读配置.\n``clear_person`` 清空人物档案并解除全部锁 (保留 name / gender).",
+        "operationId": "batch_actors",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ActorClearPersonBatchRequest"
+                "$ref": "#/components/schemas/ActorBatchRequest"
               }
             }
           },
@@ -3173,7 +3173,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActorClearPersonBatchResponse"
+                  "$ref": "#/components/schemas/ActorBatchResponse"
                 }
               }
             }
@@ -3343,7 +3343,7 @@
           "actors"
         ],
         "summary": "Clear Actor Person",
-        "description": "已弃用: 改用 `POST /actors/batch/clear-person` 的单元素列表 (只回计数).",
+        "description": "已弃用: 改用 `POST /actors/batch` 的 `clear_person` 动作用单元素列表 (只回计数).",
         "operationId": "clear_actor_person",
         "deprecated": true,
         "parameters": [
@@ -3698,14 +3698,14 @@
         }
       }
     },
-    "/api/facets/{kind}/rules/{rule_id}": {
-      "delete": {
+    "/api/facets/{kind}/rules/batch/delete": {
+      "post": {
         "tags": [
           "facets"
         ],
-        "summary": "Delete Facet Rule",
-        "description": "删除单条规则; 不回填历史 Metadata.",
-        "operationId": "delete_facet_rule",
+        "summary": "Batch Delete Facet Rules",
+        "description": "批量删除规则, 单个事务; 不回填历史 Metadata.\n\n规则是独立实体, 因此不并入分类的动作信封. 动作进路径而非 body: 只有删除一种, 与\n``/media/batch/delete`` 同形. 不存在的 id 与不属于该 kind 的 id 都计入 ``missing`` 而不报 404.",
+        "operationId": "batch_delete_facet_rules",
         "parameters": [
           {
             "name": "kind",
@@ -3714,20 +3714,28 @@
             "schema": {
               "$ref": "#/components/schemas/FacetKind"
             }
-          },
-          {
-            "name": "rule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Rule Id"
-            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacetRuleBatchRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacetRuleBatchResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -3748,7 +3756,7 @@
           "facets"
         ],
         "summary": "Batch Facets",
-        "description": "对一批分类执行同一个动作, 单个事务; 分类不支持收藏返回 400.\n\n不存在的 id 计入 ``missing`` 而不报 404 — 批量请求里某个 id 已失效不该让整批无结果. 动作语义\n与扩展位见 ``FacetBatchAction``.",
+        "description": "对一批分类执行同一个动作, 单个事务.\n\n不存在的 id 计入 ``missing`` 而不报 404 — 批量请求里某个 id 已失效不该让整批无结果. 动作语义\n与扩展位见 ``FacetBatchAction``; 收藏类动作要求分类可收藏, 否则 400, 删除不受限.",
         "operationId": "batch_facets",
         "parameters": [
           {
@@ -3889,58 +3897,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "facets"
-        ],
-        "summary": "Delete Facet",
-        "description": "删除分类并从 Metadata 真值移除该名字.\n\n``add_rule`` 为真时另写剔除规则, 名字不会在下次刮削时复活; 否则只删实体, 由用户显式选择.\nuser_tag 硬删, 不进规则表.",
-        "operationId": "delete_facet",
-        "parameters": [
-          {
-            "name": "kind",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/FacetKind"
-            }
-          },
-          {
-            "name": "facet_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Facet Id"
-            }
-          },
-          {
-            "name": "add_rule",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Add Rule"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -6802,7 +6758,17 @@
   },
   "components": {
     "schemas": {
-      "ActorClearPersonBatchRequest": {
+      "ActorBatchAction": {
+        "type": "string",
+        "enum": [
+          "favorite",
+          "unfavorite",
+          "clear_person"
+        ],
+        "title": "ActorBatchAction",
+        "description": "演员批量动作; 全部幂等. 新增动作时 ``ActorBatchResponse`` 的字段按动作解释."
+      },
+      "ActorBatchRequest": {
         "properties": {
           "ids": {
             "items": {
@@ -6813,34 +6779,51 @@
             "minItems": 1,
             "title": "Ids",
             "description": "演员 ID 列表; 上限防 SQLite 绑定变量超限"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ActorBatchAction",
+            "description": "favorite 置为已收藏, unfavorite 置为未收藏, clear_person 清空人物档案; 三者均幂等"
           }
         },
         "type": "object",
         "required": [
-          "ids"
+          "ids",
+          "action"
         ],
-        "title": "ActorClearPersonBatchRequest",
-        "description": "批量清空人物档案并解除全部锁 (保留 ``name`` / ``gender``)."
+        "title": "ActorBatchRequest",
+        "description": "对一批演员执行同一动作; 重复 id 去重, 计数以去重后的条目数为准.\n\n动作信封只有一个 ``ids``: 需要额外参数的动作 (性别的目标值、用户标签的标签 id) 不走这里,\n仍留在各自的端点上."
       },
-      "ActorClearPersonBatchResponse": {
+      "ActorBatchResponse": {
         "properties": {
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "default": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged",
+            "default": 0
+          },
           "cleared": {
             "type": "integer",
             "title": "Cleared",
-            "description": "清空的演员数"
+            "default": 0
           },
           "missing": {
             "type": "integer",
             "title": "Missing",
-            "description": "不存在的演员 id 数"
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
           }
         },
         "type": "object",
-        "required": [
-          "cleared",
-          "missing"
-        ],
-        "title": "ActorClearPersonBatchResponse"
+        "title": "ActorBatchResponse",
+        "description": "批量动作的结果计数, 字段按 action 解释; 未定义的结果恒为空."
       },
       "ActorField": {
         "type": "string",
@@ -7224,6 +7207,17 @@
             "type": "array",
             "title": "Locked Fields",
             "default": []
+          },
+          "is_favorite": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Favorite"
           },
           "updated_at": {
             "anyOf": [
@@ -8860,10 +8854,11 @@
         "type": "string",
         "enum": [
           "favorite",
-          "unfavorite"
+          "unfavorite",
+          "delete"
         ],
         "title": "FacetBatchAction",
-        "description": "分类批量动作; 两个动作都是整体赋值且幂等.\n\n不设逐项取反 (toggle): 多选混合态下点「收藏」必须保持收藏, 取反会取消已收藏的条目. 枚举是\n动作信封的扩展位, 新增动作 (如批量删除) 时 ``FacetBatchResponse`` 的字段按动作解释."
+        "description": "分类批量动作; 三个动作都是整体赋值且幂等.\n\n不设逐项取反 (toggle): 多选混合态下点「收藏」必须保持收藏, 取反会取消已收藏的条目. 枚举是\n动作信封的扩展位, 新增动作时 ``FacetBatchResponse`` 的字段按动作解释."
       },
       "FacetBatchRequest": {
         "properties": {
@@ -8879,7 +8874,13 @@
           },
           "action": {
             "$ref": "#/components/schemas/FacetBatchAction",
-            "description": "favorite 置为已收藏, unfavorite 置为未收藏; 两者均幂等"
+            "description": "favorite 置为已收藏, unfavorite 置为未收藏, delete 删除; 三者均幂等"
+          },
+          "add_rule": {
+            "type": "boolean",
+            "title": "Add Rule",
+            "description": "仅 delete 生效, 其余动作静默忽略: 整批统一写入剔除规则, 后续刮削不再复活这些名字",
+            "default": false
           }
         },
         "type": "object",
@@ -8895,12 +8896,12 @@
           "changed": {
             "type": "integer",
             "title": "Changed",
-            "description": "收藏位确实发生写入的分类数"
+            "description": "收藏位或实体确实发生写入的分类数; delete 下为实际删除数"
           },
           "unchanged": {
             "type": "integer",
             "title": "Unchanged",
-            "description": "已处于目标取值的分类数"
+            "description": "已处于目标取值的分类数; delete 下恒为 0"
           },
           "missing": {
             "type": "integer",
@@ -8915,7 +8916,7 @@
           "missing"
         ],
         "title": "FacetBatchResponse",
-        "description": "批量动作的结果计数, 字段按 action 解释; 两个已实现动作下三者之和等于去重后的条目数."
+        "description": "批量动作的结果计数, 字段按 action 解释; 三个已实现动作下三者之和等于去重后的条目数.\n\n`delete` 下 `unchanged` 恒为 0: 删掉的实体不存在「已处于目标态」."
       },
       "FacetKind": {
         "type": "string",
@@ -9017,6 +9018,47 @@
           "is_favorite"
         ],
         "title": "FacetResponse"
+      },
+      "FacetRuleBatchRequest": {
+        "properties": {
+          "rule_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Rule Ids",
+            "description": "规则 ID 列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_ids"
+        ],
+        "title": "FacetRuleBatchRequest",
+        "description": "批量删除规则; 重复 id 去重, 使结果计数以去重后的条目数为准.\n\n动作不进 body: 规则只有删除一种批量动作, 动作因此写在路径上."
+      },
+      "FacetRuleBatchResponse": {
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted",
+            "description": "实际删除的规则数"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "description": "不存在或不属于该分类的规则 id 数"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "missing"
+        ],
+        "title": "FacetRuleBatchResponse",
+        "description": "规则批量删除的结果计数; ``deleted`` 与 ``missing`` 之和等于去重后的规则 id 数."
       },
       "FacetRuleListResponse": {
         "properties": {
@@ -9129,6 +9171,19 @@
         ],
         "title": "FailureReason",
         "description": "summary.json / task report 的 reason 字段."
+      },
+      "FeatureTagsConfig": {
+        "properties": {
+          "favorite": {
+            "type": "string",
+            "title": "Favorite",
+            "description": "影片与演员收藏写入的用户标签名",
+            "default": "收藏"
+          }
+        },
+        "type": "object",
+        "title": "FeatureTagsConfig",
+        "description": "功能标签: 某项功能按名称占用的用户标签, 键是功能标识, 值是标签名.\n\n名称只是锚点: 改名不重命名既有标签, 也不迁移已有标记, 之后的操作落在新名上."
       },
       "FeedCreateRequest": {
         "properties": {
@@ -10459,6 +10514,12 @@
             "$ref": "#/components/schemas/SemanticConfig",
             "default": {
               "auto_maintain": false
+            }
+          },
+          "feature_tags": {
+            "$ref": "#/components/schemas/FeatureTagsConfig",
+            "default": {
+              "favorite": "收藏"
             }
           },
           "watermark": {
@@ -12219,33 +12280,17 @@
         ],
         "title": "MergeRequest"
       },
-      "MetadataBatchDeleteResponse": {
-        "properties": {
-          "deleted": {
-            "type": "integer",
-            "title": "Deleted",
-            "description": "成功删除的数量"
-          },
-          "missing": {
-            "type": "integer",
-            "title": "Missing",
-            "description": "不存在的 id 数量"
-          },
-          "skipped": {
-            "type": "integer",
-            "title": "Skipped",
-            "description": "请求内重复的 id 数量; 已去重",
-            "default": 0
-          }
-        },
-        "type": "object",
-        "required": [
-          "deleted",
-          "missing"
+      "MetadataBatchAction": {
+        "type": "string",
+        "enum": [
+          "favorite",
+          "unfavorite",
+          "delete"
         ],
-        "title": "MetadataBatchDeleteResponse"
+        "title": "MetadataBatchAction",
+        "description": "影片批量动作; 全部幂等. 新增动作时 ``MetadataBatchResponse`` 的字段按动作解释."
       },
-      "MetadataBatchIdsRequest": {
+      "MetadataBatchRequest": {
         "properties": {
           "ids": {
             "items": {
@@ -12256,13 +12301,51 @@
             "minItems": 1,
             "title": "Ids",
             "description": "Metadata ID 列表"
+          },
+          "action": {
+            "$ref": "#/components/schemas/MetadataBatchAction",
+            "description": "favorite 置为已收藏, unfavorite 置为未收藏, delete 删除条目; 三者均幂等"
           }
         },
         "type": "object",
         "required": [
-          "ids"
+          "ids",
+          "action"
         ],
-        "title": "MetadataBatchIdsRequest"
+        "title": "MetadataBatchRequest",
+        "description": "对一批影片执行同一动作; 重复 id 去重, 计数以去重后的条目数为准.\n\n动作信封只有一个 ``ids``: 需要额外参数的动作 (刮削的缓存开关、用户标签的标签 id) 不走这里,\n仍留在各自的端点上."
+      },
+      "MetadataBatchResponse": {
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "default": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged",
+            "default": 0
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted",
+            "default": 0
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "MetadataBatchResponse",
+        "description": "批量动作的结果计数, 字段按 action 解释; 未定义的结果恒为空."
       },
       "MetadataBatchScrapeRequest": {
         "properties": {
@@ -12696,6 +12779,17 @@
           },
           "file_phase": {
             "$ref": "#/components/schemas/FilePhaseSummary"
+          },
+          "is_favorite": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Favorite"
           },
           "created_at": {
             "anyOf": [
@@ -13273,6 +13367,17 @@
           "file_phase": {
             "$ref": "#/components/schemas/FilePhaseSummary"
           },
+          "is_favorite": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Favorite"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -13372,7 +13477,8 @@
           "user_tag_ids",
           "action"
         ],
-        "title": "MetadataUserTagsRequest"
+        "title": "MetadataUserTagsRequest",
+        "description": "用户标签挂载; 标签按 id 指定."
       },
       "MetadataUserTagsResponse": {
         "properties": {

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from ...parsing import parse_file_info
+from ...parsing.file_info import SubtitleIndex
 from ...utils.path import is_name_surrogate, path_key
 from ...utils.threads import in_thread
 from ..rules import TRASH_DIRNAME
@@ -407,7 +408,7 @@ def _walk(
     entries = 0
     level_media = False
     level_veto = False
-    level_has_subtitle = False
+    level_siblings: list[str] = []
     level_newest_mtime = 0.0
     subtree_media = False
     explainable = True
@@ -447,11 +448,11 @@ def _walk(
         newest_mtime = max(newest_mtime, child_stat.st_mtime)
         is_dir = stat.S_ISDIR(child_stat.st_mode)
         if not is_dir and path.suffix.lower() in state.subtitle_extensions:
-            level_has_subtitle = True
+            level_siblings.append(path.name)
             try:
                 subtitle_sources.append((path, parse_file_info(path)))
             except Exception:
-                # 解析失败只让这条字幕不参与按番号精筛; 不能用异常打断整层扫描.
+                # 解析失败只让这条字幕不参与按视频精筛; 不能用异常打断整层扫描.
                 logger.debug("subtitle parse failed for sidecar preview", path=str(path), exc_info=True)
         # 判定顺序是契约的一部分: 系统产物先于媒体判据 (._x.mp4 是伴生文件, 不是视频),
         # 媒体先于白名单 (用户可以把 .mp4 写进 subtitle_extensions).
@@ -523,31 +524,39 @@ def _walk(
             companions.append((path, child_stat))
             continue
         explainable = False
-
-    # 字幕文件命中在枚举顺序上可能晚于媒体, 因此遍历结束后统一标记本层媒体命中.
-    if level_has_subtitle:
-        state.media[media_start:] = [replace(hit, has_companion_subtitle=True) for hit in state.media[media_start:]]
+    # 字幕文件命中在枚举顺序上可能晚于媒体, 因此遍历结束后统一判定关联. 本层只建一次索引:
+    # 逐视频各扫一遍子项是 O(视频数 × 子项数) 次解析, 平铺目录下退化为二次.
+    owned_by_video: dict[Path, set[str]] = {}
+    if state.media[media_start:]:
+        index = SubtitleIndex(level_siblings, state.subtitle_extensions)
+        updated_media = []
+        for hit in state.media[media_start:]:
+            names = set(index.find(hit.path))
+            owned_by_video[hit.path] = names
+            updated_media.append(replace(hit, has_companion_subtitle=bool(names)))
+        state.media[media_start:] = updated_media
 
     # 视频可能排在附属文件后面, 所以本层看完才按模板预演: 命中的回到 companions,
     # 没命中的直接登记为孤立附属文件. 这些条目不会被 orphan 容器再登记一遍.
     templates = orphan_scan.sidecar_templates if orphan_scan is not None else None
     expected: tuple[frozenset[Path], ...] = ()
     if orphan_scan is not None and templates is not None and pending_sidecars and video_paths:
-        # 层内先按番号分桶, 每个视频只看同番号字幕; expected_paths 再用 belongs 精筛 CD.
-        subs_by_number: dict[str, list[tuple[Path, FileInfo]]] = {}
-        for source, sub_info in subtitle_sources:
-            subs_by_number.setdefault((sub_info.number or "").casefold(), []).append((source, sub_info))
+        # 字幕归属统一由 SubtitleIndex 决定, 再按视频把字幕源交给模板预演.
+        def _owned_sources(video: Path) -> list[tuple[Path, FileInfo]]:
+            names = owned_by_video.get(video, set())
+            return [(source, info) for source, info in subtitle_sources if source.name in names]
 
         def _preview(video: Path) -> frozenset[Path] | None:
+            owned = _owned_sources(video)
+            has_external_subtitle = bool(owned)
             try:
-                info = parse_file_info(video, has_external_subtitle=level_has_subtitle)
+                info = parse_file_info(video, has_external_subtitle=has_external_subtitle)
             except Exception:
                 info = None
-            owned = subs_by_number.get((info.number or "").casefold(), ()) if info is not None else ()
             return templates.expected_paths(
                 video,
                 orphan_scan.library_root,
-                has_external_subtitle=level_has_subtitle,
+                has_external_subtitle=has_external_subtitle,
                 subtitle_sources=owned,
                 video_info=info,
             )

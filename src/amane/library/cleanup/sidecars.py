@@ -25,7 +25,6 @@ from ...organize.path_templates import (
     THUMB_TEMPLATE_DEFAULT,
     VIDEO_TEMPLATE_DEFAULT,
 )
-from ...organize.subtitles import belongs
 from ...organize.template import PathEngine, TemplateContext
 from ...parsing import split_number
 from ...parsing.file_info import FileInfo, parse_file_info
@@ -174,11 +173,11 @@ class SidecarTemplateSet:
                 if rendered.parent == video.parent:
                     expected.add(rendered)
             # {video_name} 模板只渲染一次; {raw_srt_name} 模板才按真实字幕源 stem 逐个渲染.
-            # 字幕源已由调用方按番号建索引并用 belongs 精筛, 这里只取属于本视频的候选.
+            # 字幕源已由调用方按 SubtitleIndex 归属过滤, 这里只展开 stem.
             needs_src = "{raw_srt_name}" in self.subtitle
             stems = [landed_video.stem]
             if needs_src:
-                stems.extend(source.stem for source, sub_info in subtitle_sources if belongs(info, sub_info))
+                stems.extend(source.stem for source, _ in subtitle_sources)
             subtitle_stems = dict.fromkeys(stems)
             for ext in self.subtitle_extensions:
                 for stem in subtitle_stems:

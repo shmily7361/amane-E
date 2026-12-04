@@ -28,7 +28,7 @@ from ..library import (
     same_path,
 )
 from ..library.cleanup.orphan import JunkKind, classify_junk
-from ..parsing import parse_file_info
+from ..parsing import SubtitleIndex, parse_file_info
 from ..utils.path import is_name_surrogate, path_key
 from ..utils.threads import in_thread, path_is_dir
 from ._common import LibraryTaskLocks
@@ -366,16 +366,22 @@ class _MediaProbe:
                     subtitle_sources.append((child, parse_file_info(child)))
                 except Exception:
                     logger.debug("subtitle parse failed for sidecar reverify", path=str(child), exc_info=True)
-            has_external_subtitle = bool(subtitle_sources)
-            previews = [
-                templates.expected_paths(
-                    video,
-                    self.orphan_scan.library_root,
-                    has_external_subtitle=has_external_subtitle,
-                    subtitle_sources=subtitle_sources,
+            index = SubtitleIndex(
+                [child.name for child in children if child.is_file() and child.suffix.lower() in subtitle_extensions],
+                subtitle_extensions,
+            )
+            previews = []
+            for video in videos:
+                owned_names = set(index.find(video))
+                owned_sources = [(path, info) for path, info in subtitle_sources if path.name in owned_names]
+                previews.append(
+                    templates.expected_paths(
+                        video,
+                        self.orphan_scan.library_root,
+                        has_external_subtitle=bool(owned_sources),
+                        subtitle_sources=owned_sources,
+                    )
                 )
-                for video in videos
-            ]
             if any(preview is None for preview in previews):
                 self.sidecars[parent] = None
             else:
