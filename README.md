@@ -9,7 +9,7 @@
 多源刮削 · 元数据管理 · 字段级择优 · 数据私有 · 自托管服务 · 智能体协同 · 多端覆盖 · 开放扩展 · Emby / Jellyfin 适配
 
 [![Release](https://img.shields.io/github/v/release/sqzw-x/amane?label=Release)](https://github.com/sqzw-x/amane/releases)
-[![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/sqzw-x/amane/pkgs/container/amane)
+[![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/shmily7361/amane-E/pkgs/container/amane)
 [![Docs](https://img.shields.io/badge/文档-sqzw--x.github.io-3385ff)](https://sqzw-x.github.io/amane/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
@@ -42,7 +42,7 @@ Amane 不是 Emby / Jellyfin 的替代品, 而是它们的元数据补充: 媒�
 
 ## 开始使用
 
-桌面版 (macOS / Windows) 与 Android 客户端见 [Releases](https://github.com/sqzw-x/amane/releases), Docker 镜像为 `ghcr.io/sqzw-x/amane`. 安装步骤、使用说明与常见问题见 [用户文档](https://sqzw-x.github.io/amane/).
+桌面版 (macOS / Windows) 与 Android 客户端见 [Releases](https://github.com/sqzw-x/amane/releases), Docker 镜像为 `ghcr.io/shmily7361/amane`. 安装步骤、使用说明与常见问题见 [用户文档](https://sqzw-x.github.io/amane/).
 
 ## 社区生态
 
