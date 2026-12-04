@@ -526,15 +526,11 @@ def _walk(
         explainable = False
     # 字幕文件命中在枚举顺序上可能晚于媒体, 因此遍历结束后统一判定关联. 本层只建一次索引:
     # 逐视频各扫一遍子项是 O(视频数 × 子项数) 次解析, 平铺目录下退化为二次.
-    owned_by_video: dict[Path, set[str]] = {}
+    index = SubtitleIndex(level_siblings, state.subtitle_extensions)
     if state.media[media_start:]:
-        index = SubtitleIndex(level_siblings, state.subtitle_extensions)
-        updated_media = []
-        for hit in state.media[media_start:]:
-            names = set(index.find(hit.path))
-            owned_by_video[hit.path] = names
-            updated_media.append(replace(hit, has_companion_subtitle=bool(names)))
-        state.media[media_start:] = updated_media
+        state.media[media_start:] = [
+            replace(hit, has_companion_subtitle=bool(index.find(hit.path))) for hit in state.media[media_start:]
+        ]
 
     # 视频可能排在附属文件后面, 所以本层看完才按模板预演: 命中的回到 companions,
     # 没命中的直接登记为孤立附属文件. 这些条目不会被 orphan 容器再登记一遍.
@@ -543,7 +539,7 @@ def _walk(
     if orphan_scan is not None and templates is not None and pending_sidecars and video_paths:
         # 字幕归属统一由 SubtitleIndex 决定, 再按视频把字幕源交给模板预演.
         def _owned_sources(video: Path) -> list[tuple[Path, FileInfo]]:
-            names = owned_by_video.get(video, set())
+            names = set(index.find(video))
             return [(source, info) for source, info in subtitle_sources if source.name in names]
 
         def _preview(video: Path) -> frozenset[Path] | None:
