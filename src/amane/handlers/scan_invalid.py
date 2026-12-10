@@ -52,6 +52,8 @@ class ScanInvalidHandler(TaskHandler[ScanInvalidPayload, ScanInvalidResult]):
             blacklist_patterns=library.blacklist_patterns,
             min_file_size=library.min_file_size,
             media_extensions=media_extensions,
+            excluded_folder_names=library.exclude_folder_names,
+            library_root=library_root,
         )
         inventory = await scan_inventory(
             scope_dir,

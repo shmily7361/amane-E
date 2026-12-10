@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -33,6 +34,9 @@ DEFAULT_TRAILER_PATTERN = "(?i)trailer"
 
 # 空列表关闭字幕发现. 不纳入 MEDIA_EXTENSIONS (字幕不是正片).
 DEFAULT_SUBTITLE_EXTENSIONS: tuple[str, ...] = (".srt", ".ass", ".ssa", ".vtt", ".sub")
+
+# 新建媒体库默认排除 output 目录; 用户可清空输入框关闭该行为.
+DEFAULT_EXCLUDED_FOLDER_NAMES: tuple[str, ...] = ("output",)
 
 _SUBTITLE_EXT_RE = re.compile(r"^\.[a-z0-9]+$")
 
@@ -100,6 +104,55 @@ def normalize_subtitle_extensions(values: list[str]) -> list[str]:
     return out
 
 
+def normalize_excluded_folder_names(values: Sequence[str]) -> list[str]:
+    """规范化排除目录名: 半角逗号分隔, 去空白, NFC 归一, 去重.
+
+    只比较文件夹名字符串, 不做正则解析或求值; 中文名、函数名/变量名等按字面量处理.
+    """
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in values:
+        for chunk in str(raw).split(","):
+            name = unicodedata.normalize("NFC", chunk.strip())
+            if not name:
+                continue
+            if name in {".", ".."} or "/" in name or "\\" in name:
+                raise ValueError(f"invalid excluded folder name: {name!r}")
+            key = name.casefold()
+            if key not in seen:
+                seen.add(key)
+                out.append(name)
+    return out
+
+
+def has_excluded_folder(
+    path: Path,
+    names: Sequence[str] | frozenset[str],
+    *,
+    root: Path | None = None,
+    include_self: bool = False,
+) -> bool:
+    """路径的目录段是否命中排除名.
+
+    `include_self=True` 用于判断目录自身; 文件路径默认只检查其父目录段.
+    `root` 用于避免库根自身同名 (例如库路径末尾就是 output) 时误伤整个库.
+    """
+    if not names:
+        return False
+    keys = {unicodedata.normalize("NFC", name).casefold() for name in names}
+    current = Path(unicodedata.normalize("NFC", str(path)))
+    if root is not None:
+        root_path = Path(unicodedata.normalize("NFC", str(root)))
+        try:
+            relative = current.relative_to(root_path)
+        except ValueError:
+            relative = current
+    else:
+        relative = current
+    parts = relative.parts if include_self else relative.parent.parts
+    return any(unicodedata.normalize("NFC", part).casefold() in keys for part in parts)
+
+
 def validate_min_file_size(value: int) -> int:
     """字节阈值; 0 关闭. 负数非法."""
     if value < 0:
@@ -110,6 +163,7 @@ def validate_min_file_size(value: int) -> int:
 TrailerPattern = Annotated[str, AfterValidator(validate_trailer_pattern)]
 BlacklistPattern = Annotated[str, AfterValidator(validate_blacklist_pattern)]
 SubtitleExtensions = Annotated[list[str], AfterValidator(normalize_subtitle_extensions)]
+ExcludedFolderNames = Annotated[list[str], AfterValidator(normalize_excluded_folder_names)]
 MinFileSize = Annotated[int, AfterValidator(validate_min_file_size)]
 
 

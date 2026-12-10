@@ -2305,6 +2305,10 @@ export type LibraryCreateRequest = {
      */
     blacklist_patterns?: Array<string>;
     /**
+     * Exclude Folder Names
+     */
+    exclude_folder_names?: Array<string>;
+    /**
      * Min File Size
      */
     min_file_size?: number;
@@ -2440,6 +2444,10 @@ export type LibraryResponse = {
      */
     blacklist_patterns: Array<string>;
     /**
+     * Exclude Folder Names
+     */
+    exclude_folder_names: Array<string>;
+    /**
      * Min File Size
      */
     min_file_size: number;
@@ -2549,6 +2557,10 @@ export type LibraryUpdateRequest = {
      * Blacklist Patterns
      */
     blacklist_patterns?: Array<string> | null;
+    /**
+     * Exclude Folder Names
+     */
+    exclude_folder_names?: Array<string> | null;
     /**
      * Min File Size
      */

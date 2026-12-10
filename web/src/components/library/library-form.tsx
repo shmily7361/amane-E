@@ -99,6 +99,7 @@ export interface LibraryFormState {
   copy_resources: DownloadableResource[];
   trailer_pattern: string;
   blacklist_patterns: string;
+  exclude_folder_names: string;
   min_file_size: number;
   allow_metadata_trailer_only: boolean;
   root_media_protects_subdirs: boolean;
@@ -134,6 +135,7 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
     copy_resources: DOWNLOADABLE_RESOURCES.filter((r) => r !== "trailer"),
     trailer_pattern: "(?i)trailer",
     blacklist_patterns: "",
+    exclude_folder_names: "output",
     min_file_size: 0,
     allow_metadata_trailer_only: false,
     root_media_protects_subdirs: true,
@@ -171,6 +173,7 @@ export function libraryFormFromResponse(lib: LibraryResponse): LibraryFormState 
     copy_resources: parseCopyResources(lib.copy_resources),
     trailer_pattern: lib.trailer_pattern,
     blacklist_patterns: lib.blacklist_patterns?.join("\n") ?? "",
+    exclude_folder_names: lib.exclude_folder_names?.join(", ") ?? "",
     min_file_size: lib.min_file_size ?? 0,
     allow_metadata_trailer_only: lib.allow_metadata_trailer_only,
     root_media_protects_subdirs: lib.root_media_protects_subdirs,
@@ -221,6 +224,7 @@ function libraryFormValues(form: LibraryFormState): Record<string, unknown> {
     copy_resources: form.copy_resources,
     trailer_pattern: form.trailer_pattern,
     blacklist_patterns: parseBlacklistPatterns(form.blacklist_patterns),
+    exclude_folder_names: parseLibraryPatterns(form.exclude_folder_names),
     min_file_size: form.min_file_size,
     allow_metadata_trailer_only: form.allow_metadata_trailer_only,
     root_media_protects_subdirs: form.root_media_protects_subdirs,
@@ -369,6 +373,12 @@ export function LibraryFormFields({ value, onChange, showCreateOnly }: LibraryFo
             maxRows={5}
             value={value.blacklist_patterns}
             onChange={(e) => onChange({ ...value, blacklist_patterns: e.currentTarget.value })}
+          />
+          <TextInput
+            label={t("fieldExcludeFolderNames")}
+            description={t("fieldExcludeFolderNamesHint")}
+            value={value.exclude_folder_names}
+            onChange={(e) => onChange({ ...value, exclude_folder_names: e.currentTarget.value })}
           />
           <NumberInput
             label={t("fieldMinFileSize")}

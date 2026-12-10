@@ -611,6 +611,8 @@ class OrganizeHandler(TaskHandler[OrganizePayload, OrganizeResult]):
             blacklist_patterns=library.blacklist_patterns,
             min_file_size=library.min_file_size,
             media_extensions=media_extensions,
+            excluded_folder_names=library.exclude_folder_names,
+            library_root=library_root,
         )
         live_ids: list[int] = []
         stale_ids: list[int] = []

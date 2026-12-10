@@ -209,10 +209,12 @@ class FileWatcher:
         patterns: list[str] | None = None,
         skip_patterns: Sequence[str | None] | None = None,
         min_file_size: int = 0,
+        excluded_folder_names: Sequence[str] | None = None,
     ) -> None:
         """登记监控目录.
 
         skip_patterns 命中则不登记; `.amane_trash` 内路径恒忽略.
+        excluded_folder_names 命中的文件夹及其子树既不入库也不触发刮削.
         min_file_size 只对 media_extensions 判定, `.strm` 指针不参与.
         """
         handler = _Handler(
@@ -223,6 +225,8 @@ class FileWatcher:
                 blacklist_patterns=[p for p in skip_patterns if p] if skip_patterns else None,
                 min_file_size=min_file_size,
                 media_extensions=self._media_extensions,
+                excluded_folder_names=excluded_folder_names,
+                library_root=Path(path),
             ),
             debounce_seconds=self._debounce_seconds,
         )

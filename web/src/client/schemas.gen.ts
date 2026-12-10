@@ -4593,6 +4593,13 @@ export const LibraryCreateRequestSchema = {
             title: 'Blacklist Patterns',
             default: []
         },
+        exclude_folder_names: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Exclude Folder Names'
+        },
         min_file_size: {
             type: 'integer',
             title: 'Min File Size',
@@ -4844,6 +4851,13 @@ export const LibraryResponseSchema = {
             type: 'array',
             title: 'Blacklist Patterns'
         },
+        exclude_folder_names: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Exclude Folder Names'
+        },
         min_file_size: {
             type: 'integer',
             title: 'Min File Size'
@@ -4874,6 +4888,7 @@ export const LibraryResponseSchema = {
         'copy_resources',
         'trailer_pattern',
         'blacklist_patterns',
+        'exclude_folder_names',
         'min_file_size',
         'allow_metadata_trailer_only',
         'root_media_protects_subdirs'
@@ -5176,6 +5191,20 @@ export const LibraryUpdateRequestSchema = {
                 }
             ],
             title: 'Blacklist Patterns'
+        },
+        exclude_folder_names: {
+            anyOf: [
+                {
+                    items: {
+                        type: 'string'
+                    },
+                    type: 'array'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Exclude Folder Names'
         },
         min_file_size: {
             anyOf: [

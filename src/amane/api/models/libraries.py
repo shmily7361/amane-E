@@ -5,9 +5,11 @@ from pydantic import BaseModel, Field, model_validator
 from ...db import Library
 from ...enums import DownloadableResource, LibraryAutomation, LibraryIngest, LinkMode, MoveMode
 from ...library import (
+    DEFAULT_EXCLUDED_FOLDER_NAMES,
     DEFAULT_SUBTITLE_EXTENSIONS,
     DEFAULT_TRAILER_PATTERN,
     BlacklistPattern,
+    ExcludedFolderNames,
     MinFileSize,
     SubtitleExtensions,
     TrailerPattern,
@@ -62,6 +64,8 @@ class LibraryCreateRequest(BaseModel):
     trailer_pattern: TrailerPattern = DEFAULT_TRAILER_PATTERN
     blacklist_patterns: list[BlacklistPattern] = []
     """文件名正则列表; 命中任一则扫描/监控跳过, 并作为无效文件进入清理清单."""
+    exclude_folder_names: ExcludedFolderNames = Field(default_factory=lambda: list(DEFAULT_EXCLUDED_FOLDER_NAMES))
+    """扫描时排除的文件夹名; 命中目录及子树不入库、不刮削、不整理."""
     min_file_size: MinFileSize = 0
     """最小视频大小 (字节). 小于此值的扫描视频跳过入库, 并作为无效文件进入清理清单. 0 关闭."""
     allow_metadata_trailer_only: bool = False
@@ -111,6 +115,7 @@ class LibraryResponse(BaseModel):
     copy_resources: list[DownloadableResource]
     trailer_pattern: str
     blacklist_patterns: list[str]
+    exclude_folder_names: list[str]
     min_file_size: int
     allow_metadata_trailer_only: bool
     root_media_protects_subdirs: bool

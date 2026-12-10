@@ -447,6 +447,8 @@ def _walk(
         level_newest_mtime = max(level_newest_mtime, child_stat.st_mtime)
         newest_mtime = max(newest_mtime, child_stat.st_mtime)
         is_dir = stat.S_ISDIR(child_stat.st_mode)
+        if is_dir and scan.is_excluded_dir(path):
+            continue
         if not is_dir and path.suffix.lower() in state.subtitle_extensions:
             level_siblings.append(path.name)
             try:

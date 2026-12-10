@@ -111,6 +111,8 @@ class WatcherService:
             blacklist_patterns=lib.blacklist_patterns,
             min_file_size=lib.min_file_size,
             media_extensions=frozenset(self._media_extensions) if self._media_extensions else None,
+            excluded_folder_names=lib.exclude_folder_names,
+            library_root=Path(lib.path),
         )
 
     def _register_cloud(self, lib: Library) -> None:
@@ -192,6 +194,7 @@ class WatcherService:
                         patterns=lib.patterns,
                         skip_patterns=[lib.trailer_pattern, *(lib.blacklist_patterns or [])],
                         min_file_size=lib.min_file_size,
+                        excluded_folder_names=lib.exclude_folder_names,
                     )
             except OSError as exc:
                 self._log_observer_start_error(exc)
@@ -238,6 +241,7 @@ class WatcherService:
             patterns=lib.patterns,
             skip_patterns=[lib.trailer_pattern, *(lib.blacklist_patterns or [])],
             min_file_size=lib.min_file_size,
+            exclude_folder_names=lib.exclude_folder_names,
         )
 
     def add_library(
@@ -248,6 +252,7 @@ class WatcherService:
         patterns: list[str] | None = None,
         skip_patterns: Sequence[str | None] | None = None,
         min_file_size: int = 0,
+        exclude_folder_names: Sequence[str] | None = None,
     ) -> None:
         """运行时热添加 native 监控库. clouddrive 库经 ``sync_library``."""
         self._cloud_routes.pop(library_id, None)
@@ -261,6 +266,7 @@ class WatcherService:
                     patterns=patterns,
                     skip_patterns=skip_patterns,
                     min_file_size=min_file_size,
+                    excluded_folder_names=exclude_folder_names,
                 )
             except OSError as exc:
                 self._log_observer_start_error(exc)
@@ -287,6 +293,7 @@ class WatcherService:
             patterns=patterns,
             skip_patterns=skip_patterns,
             min_file_size=min_file_size,
+            excluded_folder_names=exclude_folder_names,
         )
         logger.info("library watch added", library_id=library_id, path=path, recursive=recursive)
 

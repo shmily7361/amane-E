@@ -8,9 +8,11 @@ from sqlmodel import JSON, Field, SQLModel, col, select
 
 from ..enums import ActorGender, DownloadableResource, LibraryAutomation, LibraryIngest, LinkMode, MoveMode
 from ..library import (
+    DEFAULT_EXCLUDED_FOLDER_NAMES,
     DEFAULT_SUBTITLE_EXTENSIONS,
     DEFAULT_TRAILER_PATTERN,
     BlacklistPattern,
+    ExcludedFolderNames,
     MinFileSize,
     SubtitleExtensions,
     TrailerPattern,
@@ -461,6 +463,10 @@ class Library(SQLModel, table=True):
     """匹配文件名 (含扩展名) 的正则; 命中则扫描/监控跳过. 空串关闭."""
     blacklist_patterns: list[BlacklistPattern] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     """文件名正则列表, 命中任一则扫描/监控跳过, 并作为无效文件进入清理清单. 空列表关闭."""
+    exclude_folder_names: ExcludedFolderNames = Field(
+        default_factory=lambda: list(DEFAULT_EXCLUDED_FOLDER_NAMES), sa_column=Column(JSON, nullable=False)
+    )
+    """扫描时跳过的文件夹名; 命中目录及其子树不入库、不刮削、不整理. 空列表关闭."""
     min_file_size: MinFileSize = Field(default=0)
     """最小视频大小 (字节). 小于此值的扫描视频在 REFRESH/监控跳过, 并作为无效文件进入清理清单. 0 关闭.
 

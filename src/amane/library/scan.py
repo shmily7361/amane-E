@@ -7,11 +7,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .rules import (
+    DEFAULT_EXCLUDED_FOLDER_NAMES,
     MEDIA_EXTENSIONS,
     compile_skip_patterns,
+    has_excluded_folder,
     is_in_trash,
     is_trailer_path,
     is_undersized_video,
+    normalize_excluded_folder_names,
 )
 
 if TYPE_CHECKING:
@@ -57,6 +60,8 @@ class LibraryScan:
         min_file_size: int = 0,
         media_extensions: frozenset[str] | None = None,
         subtitle_extensions: Sequence[str] | None = None,
+        excluded_folder_names: Sequence[str] | None = None,
+        library_root: Path | None = None,
     ) -> None:
         self.patterns = patterns
         self.trailer_pattern = trailer_pattern
@@ -64,9 +69,18 @@ class LibraryScan:
         self.min_file_size = min_file_size
         self.media_extensions = MEDIA_EXTENSIONS if media_extensions is None else media_extensions
         self.subtitle_extensions = frozenset(ext.lower() for ext in (subtitle_extensions or ()))
+        names = excluded_folder_names if excluded_folder_names is not None else DEFAULT_EXCLUDED_FOLDER_NAMES
+        self.excluded_folder_names = tuple(normalize_excluded_folder_names(list(names)))
+        self.library_root = library_root
         trailer = compile_skip_patterns([trailer_pattern])
         self._trailer: Pattern[str] | None = trailer[0] if trailer else None
         self._blacklist: list[Pattern[str]] | None = compile_skip_patterns(self.blacklist_patterns)
+
+    def is_excluded_dir(self, path: Path) -> bool:
+        return has_excluded_folder(path, self.excluded_folder_names, root=self.library_root, include_self=True)
+
+    def is_excluded_file(self, path: Path) -> bool:
+        return has_excluded_folder(path, self.excluded_folder_names, root=self.library_root)
 
     def unwanted_kind(self, path: Path) -> UnwantedKind | None:
         """无效文件的命中规则; 未命中返回 None.
@@ -74,7 +88,7 @@ class LibraryScan:
         文件黑名单先于预告片与大小判定; 预告片不算无效, 否则低码率预告片会被判成小于最小视频大小.
         stat 失败 (含悬空链接) 不判大小, 见 `is_undersized_video`.
         """
-        if is_in_trash(path):
+        if is_in_trash(path) or self.is_excluded_file(path):
             return None
         name = path.name
         if self._matches(self._blacklist, name):
@@ -87,6 +101,8 @@ class LibraryScan:
 
     def classify(self, path: Path) -> LibraryFileKind | None:
         """回收目录与无规则命中的其它文件返回 None."""
+        if self.is_excluded_file(path):
+            return LibraryFileKind.SKIP
         if is_in_trash(path):
             return None
         if self.unwanted_kind(path) is not None:

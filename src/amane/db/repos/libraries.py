@@ -6,9 +6,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ...enums import DownloadableResource, LibraryAutomation, LibraryIngest, LinkMode, MoveMode
 from ...library import (
+    DEFAULT_EXCLUDED_FOLDER_NAMES,
     DEFAULT_SUBTITLE_EXTENSIONS,
     DEFAULT_TRAILER_PATTERN,
     cloud_paths_overlap,
+    normalize_excluded_folder_names,
     normalize_subtitle_extensions,
     resolve_ingest_cloud_path,
     validate_blacklist_pattern,
@@ -89,6 +91,7 @@ class LibrariesRepoMixin(RepositoryMixinBase):
         copy_resources: list[DownloadableResource] | None = None,
         trailer_pattern: str | None = None,
         blacklist_patterns: list[str] | None = None,
+        exclude_folder_names: list[str] | None = None,
         min_file_size: int = 0,
         allow_metadata_trailer_only: bool = False,
         root_media_protects_subdirs: bool = True,
@@ -140,6 +143,11 @@ class LibrariesRepoMixin(RepositoryMixinBase):
                     trailer_pattern if trailer_pattern is not None else DEFAULT_TRAILER_PATTERN
                 ),
                 blacklist_patterns=[validate_blacklist_pattern(p) for p in (blacklist_patterns or [])],
+                exclude_folder_names=normalize_excluded_folder_names(
+                    list(exclude_folder_names)
+                    if exclude_folder_names is not None
+                    else list(DEFAULT_EXCLUDED_FOLDER_NAMES)
+                ),
                 min_file_size=min_file_size,
                 allow_metadata_trailer_only=allow_metadata_trailer_only,
                 root_media_protects_subdirs=root_media_protects_subdirs,
@@ -264,6 +272,9 @@ class LibrariesRepoMixin(RepositoryMixinBase):
             if "blacklist_patterns" in updates:
                 patterns = updates["blacklist_patterns"]
                 lib.blacklist_patterns = [validate_blacklist_pattern(p) for p in (patterns or [])]
+            if "exclude_folder_names" in updates:
+                names = updates["exclude_folder_names"]
+                lib.exclude_folder_names = normalize_excluded_folder_names(list(names or []))
             if "min_file_size" in updates:
                 lib.min_file_size = validate_min_file_size(updates["min_file_size"])
             if "allow_metadata_trailer_only" in updates:

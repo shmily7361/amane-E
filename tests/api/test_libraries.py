@@ -48,6 +48,7 @@ class TestLibraries:
         assert set(body["copy_resources"]) == {"thumb", "poster", "extrafanart", "trailer"}
         assert body["trailer_pattern"] == "(?i)trailer"
         assert body["blacklist_patterns"] == []
+        assert body["exclude_folder_names"] == ["output"]
         assert body["min_file_size"] == 0
         assert body["allow_metadata_trailer_only"] is False
         assert body["root_media_protects_subdirs"] is True
@@ -80,6 +81,7 @@ class TestLibraries:
                 "thumb_template": "/out/{number}/thumb.jpg",
                 "fanart_template": "/out/{number}/fanart.jpg",
                 "blacklist_patterns": ["广告", "(?i)ads[0-9]+"],
+                "exclude_folder_names": ["中文目录", " output ,$tmp"],
                 "min_file_size": 10485760,
                 "scan": False,
             },
@@ -90,6 +92,7 @@ class TestLibraries:
         assert fbody["move_mode"] == "hardlink"
         assert fbody["video_template"] == "/out/{number}/{number}.mp4"
         assert fbody["blacklist_patterns"] == ["广告", "(?i)ads[0-9]+"]
+        assert fbody["exclude_folder_names"] == ["中文目录", "output", "$tmp"]
         assert fbody["min_file_size"] == 10485760
 
         patched = await client.patch(

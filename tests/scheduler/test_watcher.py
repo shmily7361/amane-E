@@ -101,6 +101,17 @@ class TestHandler:
         assert handler._matches(Path("/tmp/video.mkv")) is True
         assert handler._matches(Path("/tmp/video.avi")) is False
 
+    def test_on_created_ignores_excluded_folder(self):
+        """排除目录内的文件不进入监控待处理队列."""
+        scan = LibraryScan(library_root=Path("/lib"), excluded_folder_names=["output", "中文目录"])
+        handler = _Handler(library_id=1, root="/lib", scan=scan)
+
+        handler.on_created(FileCreatedEvent(src_path="/lib/output/ABC-123.mp4"))
+        handler.on_created(FileCreatedEvent(src_path="/lib/中文目录/ABC-124.mp4"))
+        handler.on_created(FileCreatedEvent(src_path="/lib/normal/ABC-125.mp4"))
+
+        assert list(handler._pending) == ["/lib/normal/ABC-125.mp4"]
+
     def test_debounce_not_ready_immediately(self):
         handler = _Handler(library_id=1, root="/lib")
         handler._handle("/tmp/video.mp4")

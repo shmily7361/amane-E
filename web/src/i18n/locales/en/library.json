@@ -110,6 +110,8 @@
   "fieldTrailerPatternHint": "Matches are treated as trailers and skipped during scan and watch",
   "fieldBlacklistPatterns": "File blacklist regexes",
   "fieldBlacklistPatternsHint": "One regex per line; matches are treated as unwanted files and listed as cleanup candidates",
+  "fieldExcludeFolderNames": "Exclude folders while scanning",
+  "fieldExcludeFolderNamesHint": "Comma-separated folder names. Matching folders and their subtrees are skipped by scanning, scraping and organizing. Empty disables exclusion.",
   "fieldMinFileSize": "Minimum video size",
   "fieldMinFileSizeHint": "Videos smaller than this are treated as unwanted files and listed as cleanup candidates",
   "fieldAllowMetadataTrailerOnly": "Allow metadata and trailer without video",

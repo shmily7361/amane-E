@@ -73,6 +73,7 @@ async def create_library(req: LibraryCreateRequest, repo: RepoDep, runtime: Runt
             copy_resources=req.copy_resources,
             trailer_pattern=req.trailer_pattern,
             blacklist_patterns=req.blacklist_patterns,
+            exclude_folder_names=req.exclude_folder_names,
             min_file_size=req.min_file_size,
             allow_metadata_trailer_only=req.allow_metadata_trailer_only,
             root_media_protects_subdirs=req.root_media_protects_subdirs,

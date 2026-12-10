@@ -399,6 +399,7 @@ class LibraryUpdates(TypedDict, total=False):
     copy_resources: list[DownloadableResource]
     trailer_pattern: str
     blacklist_patterns: list[str]
+    exclude_folder_names: list[str]
     min_file_size: int
     allow_metadata_trailer_only: bool
     root_media_protects_subdirs: bool
