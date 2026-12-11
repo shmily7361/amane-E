@@ -131,6 +131,8 @@ class ExcludedFolderKeys(frozenset[str]):
 
 def excluded_folder_keys(names: Sequence[str] | frozenset[str]) -> ExcludedFolderKeys:
     """预计算排除名的比较键, 供高频路径判定复用."""
+    if isinstance(names, ExcludedFolderKeys):
+        return names
     return ExcludedFolderKeys(unicodedata.normalize("NFC", name).casefold() for name in names)
 
 
@@ -152,9 +154,13 @@ def has_excluded_folder(
         return False
     parts = path.parts
     if root is not None and len(parts) >= len(root.parts):
-        # normcase 补回 Path.relative_to 在 Windows 上的大小写不敏感语义.
-        root_parts = tuple(os.path.normcase(part) for part in root.parts)
-        head = tuple(os.path.normcase(part) for part in parts[: len(root_parts)])
+        # 同源路径先按原样比较: 这是绝大多数情况, 不该付 normcase 成本.
+        root_parts = root.parts
+        head = parts[: len(root_parts)]
+        if head != root_parts:
+            # normcase 补回 Path.relative_to 在 Windows 上的大小写不敏感语义.
+            root_parts = tuple(map(os.path.normcase, root_parts))
+            head = tuple(map(os.path.normcase, head))
         if head == root_parts:
             parts = parts[len(root_parts) :]
     if not include_self:

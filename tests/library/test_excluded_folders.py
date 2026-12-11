@@ -134,9 +134,17 @@ def test_bare_string_excluded_folder_name(tmp_path: Path) -> None:
 def test_plain_frozenset_is_normalized_as_names() -> None:
     path = Path("/lib/Output/a.mp4")
     root = Path("/lib")
-    assert isinstance(excluded_folder_keys(["Output"]), ExcludedFolderKeys)
+    keys = excluded_folder_keys(["Output"])
+    assert isinstance(keys, ExcludedFolderKeys)
+    assert excluded_folder_keys(keys) is keys
     assert has_excluded_folder(path, frozenset({"Output"}), root=root)
-    assert has_excluded_folder(path, excluded_folder_keys(["Output"]), root=root)
+    assert has_excluded_folder(path, keys, root=root)
+
+
+def test_has_excluded_folder_same_source_fast_path() -> None:
+    root = Path("/Media/Lib")
+    assert not has_excluded_folder(Path("/Media/Lib/normal/a.mp4"), excluded_folder_keys(["media"]), root=root)
+    assert has_excluded_folder(Path("/Media/Lib/output/a.mp4"), excluded_folder_keys(["output"]), root=root)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows 路径大小写语义")
