@@ -135,7 +135,7 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
     copy_resources: DOWNLOADABLE_RESOURCES.filter((r) => r !== "trailer"),
     trailer_pattern: "(?i)trailer",
     blacklist_patterns: "",
-    exclude_folder_names: "output",
+    exclude_folder_names: (schema?.exclude_folder_names_default ?? ["output"]).join(", "),
     min_file_size: 0,
     allow_metadata_trailer_only: false,
     root_media_protects_subdirs: true,

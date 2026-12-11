@@ -10,6 +10,7 @@ from .rules import (
     DEFAULT_EXCLUDED_FOLDER_NAMES,
     MEDIA_EXTENSIONS,
     compile_skip_patterns,
+    excluded_folder_keys,
     has_excluded_folder,
     is_in_trash,
     is_trailer_path,
@@ -70,25 +71,28 @@ class LibraryScan:
         self.media_extensions = MEDIA_EXTENSIONS if media_extensions is None else media_extensions
         self.subtitle_extensions = frozenset(ext.lower() for ext in (subtitle_extensions or ()))
         names = excluded_folder_names if excluded_folder_names is not None else DEFAULT_EXCLUDED_FOLDER_NAMES
-        self.excluded_folder_names = tuple(normalize_excluded_folder_names(list(names)))
+        # 库里落的是历史脏值时只跳过非法项, 不让整次扫描失败.
+        cleaned: list[str] = []
+        for name in names:
+            try:
+                cleaned.extend(normalize_excluded_folder_names([str(name)]))
+            except ValueError:
+                continue
+        self.excluded_folder_names = tuple(dict.fromkeys(cleaned))
+        self._excluded_keys = excluded_folder_keys(self.excluded_folder_names)
         self.library_root = library_root
         trailer = compile_skip_patterns([trailer_pattern])
         self._trailer: Pattern[str] | None = trailer[0] if trailer else None
         self._blacklist: list[Pattern[str]] | None = compile_skip_patterns(self.blacklist_patterns)
 
     def is_excluded_dir(self, path: Path) -> bool:
-        return has_excluded_folder(path, self.excluded_folder_names, root=self.library_root, include_self=True)
+        return has_excluded_folder(path, self._excluded_keys, root=self.library_root, include_self=True)
 
     def is_excluded_file(self, path: Path) -> bool:
-        return has_excluded_folder(path, self.excluded_folder_names, root=self.library_root)
+        return has_excluded_folder(path, self._excluded_keys, root=self.library_root)
 
-    def unwanted_kind(self, path: Path) -> UnwantedKind | None:
-        """无效文件的命中规则; 未命中返回 None.
-
-        文件黑名单先于预告片与大小判定; 预告片不算无效, 否则低码率预告片会被判成小于最小视频大小.
-        stat 失败 (含悬空链接) 不判大小, 见 `is_undersized_video`.
-        """
-        if is_in_trash(path) or self.is_excluded_file(path):
+    def _unwanted_kind(self, path: Path, excluded: bool) -> UnwantedKind | None:
+        if is_in_trash(path) or excluded:
             return None
         name = path.name
         if self._matches(self._blacklist, name):
@@ -99,13 +103,25 @@ class LibraryScan:
             return UnwantedKind.UNDERSIZED
         return None
 
-    def classify(self, path: Path) -> LibraryFileKind | None:
+    def unwanted_kind(self, path: Path, excluded: bool | None = None) -> UnwantedKind | None:
+        """无效文件的命中规则; 未命中返回 None.
+
+        文件黑名单先于预告片与大小判定; 预告片不算无效, 否则低码率预告片会被判成小于最小视频大小.
+        stat 失败 (含悬空链接) 不判大小, 见 `is_undersized_video`.
+        """
+        if excluded is None:
+            excluded = self.is_excluded_file(path)
+        return self._unwanted_kind(path, excluded)
+
+    def classify(self, path: Path, *, excluded: bool | None = None) -> LibraryFileKind | None:
         """回收目录与无规则命中的其它文件返回 None."""
-        if self.is_excluded_file(path):
-            return LibraryFileKind.SKIP
         if is_in_trash(path):
             return None
-        if self.unwanted_kind(path) is not None:
+        if excluded is None:
+            excluded = self.is_excluded_file(path)
+        if excluded:
+            return LibraryFileKind.SKIP
+        if self._unwanted_kind(path, excluded) is not None:
             return LibraryFileKind.UNWANTED
         # 预告片 → 跳过 (文件名或父目录名命中, 与清理侧同口径).
         if is_trailer_path(path, self._trailer):

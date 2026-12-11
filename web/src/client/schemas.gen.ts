@@ -7275,6 +7275,13 @@ export const PathTemplateSchemaResponseSchema = {
             },
             type: 'array',
             title: 'Subtitle Extensions Default'
+        },
+        exclude_folder_names_default: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Exclude Folder Names Default'
         }
     },
     type: 'object',
@@ -7282,7 +7289,8 @@ export const PathTemplateSchemaResponseSchema = {
         'video_default',
         'optional_defaults',
         'placeholders',
-        'subtitle_extensions_default'
+        'subtitle_extensions_default',
+        'exclude_folder_names_default'
     ],
     title: 'PathTemplateSchemaResponse',
     description: '与 ORGANIZE 实际使用的默认值同源; 路径模板由 resolve_paths 解析, 剧照文件名模板由写盘阶段渲染.'

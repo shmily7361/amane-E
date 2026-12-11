@@ -11,6 +11,7 @@ from ..db.models import Library, TaskType
 from ..db.repo_types import LibraryUpdates
 from ..enums import LibraryAutomation, LibraryIngest
 from ..handlers.models import RefreshPayload, ScanMode
+from ..library import LIBRARY_WATCH_FIELDS
 from .tools import TOOL_OK, AgentDeps, require_approval, unknown_field_error
 
 _LIBRARY_UPDATE_KEYS = frozenset(
@@ -41,6 +42,7 @@ _LIBRARY_UPDATE_KEYS = frozenset(
         "copy_resources",
         "trailer_pattern",
         "blacklist_patterns",
+        "exclude_folder_names",
         "min_file_size",
         "allow_metadata_trailer_only",
         "root_media_protects_subdirs",
@@ -73,6 +75,7 @@ def build_library_ops_capability() -> Capability[AgentDeps]:
         auto_organize: bool = False,
         recursive: bool = True,
         patterns: list[str] | None = None,
+        exclude_folder_names: list[str] | None = None,
         scan: bool = True,
     ) -> dict[str, Any]:
         """Create a media library; optional initial REFRESH(scan=add)."""
@@ -90,6 +93,7 @@ def build_library_ops_capability() -> Capability[AgentDeps]:
                 auto_organize=auto_organize,
                 recursive=recursive,
                 patterns=patterns,
+                exclude_folder_names=exclude_folder_names,
             )
         except ValueError as exc:
             return {"error": str(exc)}
@@ -143,18 +147,7 @@ def build_library_ops_capability() -> Capability[AgentDeps]:
             return {"error": str(exc)}
         if lib is None:
             return {"error": f"library {library_id} 不存在"}
-        watch_fields = {
-            "automation",
-            "ingest",
-            "cloud_path",
-            "path",
-            "recursive",
-            "patterns",
-            "trailer_pattern",
-            "blacklist_patterns",
-            "min_file_size",
-        }
-        if watch_fields & set(patch):
+        if LIBRARY_WATCH_FIELDS & set(patch):
             _sync_library(ctx.deps, lib)
         return TOOL_OK
 

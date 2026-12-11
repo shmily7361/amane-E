@@ -57,6 +57,7 @@ from .rules import (
     MinFileSize,
     SubtitleExtensions,
     TrailerPattern,
+    excluded_folder_keys,
     has_companion_subtitle,
     has_excluded_folder,
     is_trailer_path,
@@ -67,6 +68,7 @@ from .rules import (
     validate_trailer_pattern,
 )
 from .scan import LibraryFileKind, LibraryHit, LibraryScan, UnwantedKind
+from .watch_fields import LIBRARY_WATCH_FIELDS
 
 __all__ = [
     "DEFAULT_EXCLUDED_FOLDER_NAMES",
@@ -74,6 +76,7 @@ __all__ = [
     "DEFAULT_TRAILER_PATTERN",
     "INVENTORY_RETENTION",
     "INVENTORY_TTL_SECONDS",
+    "LIBRARY_WATCH_FIELDS",
     "MAX_INVENTORY_ENTRIES",
     "MEDIA_EXTENSIONS",
     "ORPHAN_COOLDOWN_SECONDS",
@@ -115,6 +118,7 @@ __all__ = [
     "cloud_covers",
     "cloud_paths_overlap",
     "delete_target",
+    "excluded_folder_keys",
     "find_inventory_node",
     "has_companion_subtitle",
     "has_excluded_folder",

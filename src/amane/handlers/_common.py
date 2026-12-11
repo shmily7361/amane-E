@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..db import Library, MediaFileStatus
-from ..library import LibraryHit, LibraryScan, has_companion_subtitle
+from ..library import TRASH_DIRNAME, LibraryHit, LibraryScan, has_companion_subtitle
 from ..utils.oshash import compute_oshash
 from ..utils.threads import existing_disk_path, in_thread
 
@@ -37,17 +38,31 @@ def _maybe_file(f: Path) -> bool:
 
 @in_thread
 def scan_library(scan_dir: Path, *, recursive: bool, scan: LibraryScan) -> list[LibraryHit]:
-    """目录本身与回收目录不产出."""
-    glob_pattern = "**/*" if recursive else "*"
+    """目录本身与回收目录不产出; 排除目录直接剪枝, 不遍历其子树."""
     hits: list[LibraryHit] = []
-    # 跳过目录与回收目录; 其余按规则分类.
-    for file_path in scan_dir.glob(glob_pattern):
-        if not _maybe_file(file_path):
-            continue
-        kind = scan.classify(file_path)
+
+    def collect(file_path: Path) -> None:
+        excluded = scan.is_excluded_file(file_path)
+        if not _maybe_file(file_path) or excluded:
+            return
+        kind = scan.classify(file_path, excluded=excluded)
         if kind is None:
-            continue
+            return
         hits.append(LibraryHit(file_path, kind))
+
+    if not recursive:
+        for file_path in scan_dir.iterdir():
+            if not file_path.is_dir():
+                collect(file_path)
+        return hits
+
+    for root, dirnames, filenames in os.walk(scan_dir):
+        # 原地裁剪才能阻止 os.walk 继续下降; clouddrive 网络挂载尤其需要省掉这部分 IO.
+        dirnames[:] = [
+            name for name in dirnames if name != TRASH_DIRNAME and not scan.is_excluded_dir(Path(root) / name)
+        ]
+        for filename in filenames:
+            collect(Path(root) / filename)
     return hits
 
 

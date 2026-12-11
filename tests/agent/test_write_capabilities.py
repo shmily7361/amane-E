@@ -217,6 +217,53 @@ async def test_library_create_refresh_and_delete_approval(write_deps: AgentDeps,
 
 
 @pytest.mark.asyncio
+async def test_library_exclude_folder_names_syncs_watcher(write_deps: AgentDeps, tmp_path: Path) -> None:
+    """agent 创建/修改排除目录名时落库并触发 watcher 重载."""
+
+    class _Watcher:
+        def __init__(self) -> None:
+            self.synced: list[int] = []
+
+        def add_library(self, *args: object, **kwargs: object) -> None:
+            return None
+
+        def remove_library(self, library_id: int) -> None:
+            return None
+
+        def sync_library(self, lib: object) -> None:
+            self.synced.append(int(lib.id))  # type: ignore[attr-defined]
+
+    watcher = _Watcher()
+    write_deps.bridge.watcher = watcher  # type: ignore[assignment]
+    lib_dir = tmp_path / "lib"
+    lib_dir.mkdir()
+
+    created = await tool_fn(build_library_ops_capability(), "create_library")(
+        ToolCallContext(write_deps),
+        path=str(lib_dir),
+        name="L-exclude",
+        scan=False,
+        exclude_folder_names=["中文目录", "output"],
+    )
+    library_id = int(created["library_id"])
+    lib = await write_deps.repo.get_library(library_id)
+    assert lib is not None
+    assert lib.exclude_folder_names == ["中文目录", "output"]
+    assert watcher.synced == [library_id]
+
+    updated = await tool_fn(build_library_ops_capability(), "update_library")(
+        ToolCallContext(write_deps),
+        library_id=library_id,
+        patch={"exclude_folder_names": ["foo"]},
+    )
+    assert updated == TOOL_OK
+    lib = await write_deps.repo.get_library(library_id)
+    assert lib is not None
+    assert lib.exclude_folder_names == ["foo"]
+    assert watcher.synced == [library_id, library_id]
+
+
+@pytest.mark.asyncio
 async def test_task_submit_cancel_retry(write_deps: AgentDeps) -> None:
     submitted = await tool_fn(build_task_ops_capability(), "submit_task")(
         ToolCallContext(write_deps), submission={"type": "scrape", "number": "TSK-001"}

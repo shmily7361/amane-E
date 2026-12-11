@@ -3683,6 +3683,10 @@ export type PathTemplateSchemaResponse = {
      * Subtitle Extensions Default
      */
     subtitle_extensions_default: Array<string>;
+    /**
+     * Exclude Folder Names Default
+     */
+    exclude_folder_names_default: Array<string>;
 };
 
 /**

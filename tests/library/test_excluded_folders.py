@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from amane.handlers._common import scan_library
 from amane.library import (
     DEFAULT_EXCLUDED_FOLDER_NAMES,
+    LIBRARY_WATCH_FIELDS,
     ExcludedFolderNames,
     LibraryFileKind,
     LibraryScan,
@@ -16,7 +18,6 @@ from amane.library import (
     normalize_excluded_folder_names,
 )
 from amane.library.cleanup.inventory import scan_inventory
-from amane.library.scan import LibraryHit
 
 
 def test_default_excludes_output() -> None:
@@ -85,6 +86,36 @@ def path_is_under_local(path: Path, root: Path) -> bool:
     return True
 
 
-def test_library_hit_default_has_no_companion_subtitle() -> None:
-    hit = LibraryHit(Path("/lib/video.mp4"), LibraryFileKind.MEDIA)
-    assert hit.has_companion_subtitle is False
+def test_empty_excluded_names_disables_exclusion(tmp_path: Path) -> None:
+    scan = LibraryScan(excluded_folder_names=[], library_root=tmp_path)
+    assert scan.classify(tmp_path / "output" / "ABC-123.mp4") is LibraryFileKind.MEDIA
+
+
+def test_invalid_stored_names_are_ignored(tmp_path: Path) -> None:
+    scan = LibraryScan(excluded_folder_names=["bad/name", "output"], library_root=tmp_path)
+    assert scan.excluded_folder_names == ("output",)
+    assert scan.classify(tmp_path / "output" / "ABC-123.mp4") is LibraryFileKind.SKIP
+
+
+def test_trash_inside_excluded_dir_keeps_trash_semantics(tmp_path: Path) -> None:
+    scan = LibraryScan(library_root=tmp_path)
+    path = tmp_path / "output" / ".amane_trash" / "ABC-123.mp4"
+    assert scan.classify(path) is None
+
+
+def test_scan_library_prunes_excluded_subtree(tmp_path: Path) -> None:
+    excluded = tmp_path / "output" / "nested"
+    excluded.mkdir(parents=True)
+    normal = tmp_path / "normal"
+    normal.mkdir()
+    for index in range(3):
+        (excluded / f"SKIP-{index}.mp4").write_bytes(b"x" * 100)
+    (normal / "KEEP-001.mp4").write_bytes(b"x" * 100)
+
+    hits = scan_library.sync(tmp_path, recursive=True, scan=LibraryScan(library_root=tmp_path))
+
+    assert [hit.path.name for hit in hits] == ["KEEP-001.mp4"]
+
+
+def test_watch_fields_include_excluded_folder_names() -> None:
+    assert "exclude_folder_names" in LIBRARY_WATCH_FIELDS

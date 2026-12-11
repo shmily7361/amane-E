@@ -20,6 +20,7 @@ class LibraryWatcher(Protocol):
         patterns: list[str] | None = None,
         skip_patterns: Sequence[str | None] | None = None,
         min_file_size: int = 0,
+        exclude_folder_names: Sequence[str] | None = None,
     ) -> None: ...
 
     def remove_library(self, library_id: int) -> None: ...

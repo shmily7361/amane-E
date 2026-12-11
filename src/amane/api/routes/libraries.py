@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Response
 
 from ...db.models import TaskType
 from ...handlers import RefreshPayload, ScanMode
+from ...library import LIBRARY_WATCH_FIELDS
 from ...utils.model import to_resp
 from ..deps import RepoDep, RuntimeDep
 from ..models import (
@@ -143,18 +144,7 @@ async def update_library(
         raise HTTPException(status_code=404, detail="媒体库不存在")
     logger.info("library updated", library_id=library_id, fields=list(updates.keys()))
 
-    watch_fields = {
-        "automation",
-        "ingest",
-        "cloud_path",
-        "path",
-        "recursive",
-        "patterns",
-        "trailer_pattern",
-        "blacklist_patterns",
-        "min_file_size",
-    }
-    if runtime.watcher_service and watch_fields & updates.keys():
+    if runtime.watcher_service and LIBRARY_WATCH_FIELDS & updates.keys():
         runtime.watcher_service.sync_library(lib)
     # 清单记录生成时的库根: 路径改掉后按新库根重解释相对路径会删错文件.
     if "path" in updates:

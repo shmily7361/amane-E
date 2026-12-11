@@ -32,7 +32,6 @@ def upgrade() -> None:
             server_default=sa.text(f"'{_DEFAULT}'"),
         ),
     )
-    op.execute(f"UPDATE libraries SET exclude_folder_names = '{_DEFAULT}' WHERE exclude_folder_names IS NULL")
 
 
 def downgrade() -> None:
