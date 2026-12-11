@@ -38,14 +38,15 @@ def _maybe_file(f: Path) -> bool:
 
 @in_thread
 def scan_library(scan_dir: Path, *, recursive: bool, scan: LibraryScan) -> list[LibraryHit]:
-    """目录本身与回收目录不产出; 排除目录直接剪枝, 不遍历其子树."""
+    """目录本身、回收目录与排除子树不产出任何命中; 排除目录不遍历."""
+    if scan.is_excluded_dir(scan_dir):
+        return []
     hits: list[LibraryHit] = []
 
     def collect(file_path: Path) -> None:
-        excluded = scan.is_excluded_file(file_path)
-        if not _maybe_file(file_path) or excluded:
+        if not _maybe_file(file_path):
             return
-        kind = scan.classify(file_path, excluded=excluded)
+        kind = scan.classify(file_path, excluded=False)
         if kind is None:
             return
         hits.append(LibraryHit(file_path, kind))

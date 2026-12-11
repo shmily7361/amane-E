@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -11,9 +12,11 @@ from amane.handlers._common import scan_library
 from amane.library import (
     DEFAULT_EXCLUDED_FOLDER_NAMES,
     LIBRARY_WATCH_FIELDS,
+    ExcludedFolderKeys,
     ExcludedFolderNames,
     LibraryFileKind,
     LibraryScan,
+    excluded_folder_keys,
     has_excluded_folder,
     normalize_excluded_folder_names,
 )
@@ -119,3 +122,33 @@ def test_scan_library_prunes_excluded_subtree(tmp_path: Path) -> None:
 
 def test_watch_fields_include_excluded_folder_names() -> None:
     assert "exclude_folder_names" in LIBRARY_WATCH_FIELDS
+
+
+def test_bare_string_excluded_folder_name(tmp_path: Path) -> None:
+    scan = LibraryScan(excluded_folder_names="output", library_root=tmp_path)
+    assert scan.excluded_folder_names == ("output",)
+    assert scan.is_excluded_dir(tmp_path / "output")
+    assert scan.classify(tmp_path / "output" / "ABC-123.mp4") is LibraryFileKind.SKIP
+
+
+def test_plain_frozenset_is_normalized_as_names() -> None:
+    path = Path("/lib/Output/a.mp4")
+    root = Path("/lib")
+    assert isinstance(excluded_folder_keys(["Output"]), ExcludedFolderKeys)
+    assert has_excluded_folder(path, frozenset({"Output"}), root=root)
+    assert has_excluded_folder(path, excluded_folder_keys(["Output"]), root=root)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows 路径大小写语义")
+def test_root_prefix_match_is_case_insensitive_on_windows() -> None:
+    # root 大小写不同时, 根路径段必须被裁掉, 否则库根里的 media 会被误判为排除目录.
+    keys = excluded_folder_keys(["media"])
+    assert not has_excluded_folder(Path("c:/media/lib/normal/a.mp4"), keys, root=Path("C:/Media/Lib"))
+
+
+def test_scan_library_returns_empty_when_root_inside_excluded_dir(tmp_path: Path) -> None:
+    excluded = tmp_path / "output"
+    excluded.mkdir()
+    (excluded / "ABC-123.mp4").write_bytes(b"x" * 100)
+    scan = LibraryScan(excluded_folder_names=["output"], library_root=tmp_path)
+    assert scan_library.sync(excluded, recursive=True, scan=scan) == []

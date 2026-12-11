@@ -72,6 +72,9 @@ const MOVE_MODES: readonly LibraryResponse["move_mode"][] = ["move", "copy", "ha
 
 const BYTES_PER_MB = 1024 * 1024;
 
+// 与后端 DEFAULT_EXCLUDED_FOLDER_NAMES 保持一致; 该默认值未走 path-template-schema.
+const DEFAULT_EXCLUDE_FOLDER_NAMES = ["output"];
+
 function bytesToMb(bytes: number): number {
   return bytes <= 0 ? 0 : bytes / BYTES_PER_MB;
 }
@@ -135,7 +138,7 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
     copy_resources: DOWNLOADABLE_RESOURCES.filter((r) => r !== "trailer"),
     trailer_pattern: "(?i)trailer",
     blacklist_patterns: "",
-    exclude_folder_names: (schema?.exclude_folder_names_default ?? ["output"]).join(", "),
+    exclude_folder_names: DEFAULT_EXCLUDE_FOLDER_NAMES.join(", "),
     min_file_size: 0,
     allow_metadata_trailer_only: false,
     root_media_protects_subdirs: true,

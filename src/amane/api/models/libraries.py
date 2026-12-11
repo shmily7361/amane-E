@@ -166,7 +166,6 @@ class PathTemplateSchemaResponse(BaseModel):
     optional_defaults: OptionalPathTemplateDefaults
     placeholders: list[PathTemplatePlaceholder]
     subtitle_extensions_default: list[str]
-    exclude_folder_names_default: list[str]
 
 
 def path_template_schema() -> PathTemplateSchemaResponse:
@@ -178,5 +177,4 @@ def path_template_schema() -> PathTemplateSchemaResponse:
             for name in PLACEHOLDERS
         ],
         subtitle_extensions_default=list(DEFAULT_SUBTITLE_EXTENSIONS),
-        exclude_folder_names_default=list(DEFAULT_EXCLUDED_FOLDER_NAMES),
     )

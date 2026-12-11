@@ -125,9 +125,13 @@ def normalize_excluded_folder_names(values: Sequence[str]) -> list[str]:
     return out
 
 
-def excluded_folder_keys(names: Sequence[str]) -> frozenset[str]:
+class ExcludedFolderKeys(frozenset[str]):
+    """已归一化的排除名比较键; 只有它能走免归一化快路径."""
+
+
+def excluded_folder_keys(names: Sequence[str] | frozenset[str]) -> ExcludedFolderKeys:
     """预计算排除名的比较键, 供高频路径判定复用."""
-    return frozenset(unicodedata.normalize("NFC", name).casefold() for name in names)
+    return ExcludedFolderKeys(unicodedata.normalize("NFC", name).casefold() for name in names)
 
 
 def has_excluded_folder(
@@ -141,14 +145,18 @@ def has_excluded_folder(
 
     `include_self=True` 用于判断目录自身; 文件路径默认只检查其父目录段.
     `root` 用于避免库根自身同名 (例如库路径末尾就是 output) 时误伤整个库.
-    传入 `frozenset` 视为已由 `excluded_folder_keys` 预计算的比较键.
+    只有 `ExcludedFolderKeys` 会走免归一化快路径, 普通 `frozenset` 仍按原始名归一.
     """
-    keys = names if isinstance(names, frozenset) else excluded_folder_keys(names)
+    keys = names if isinstance(names, ExcludedFolderKeys) else excluded_folder_keys(names)
     if not keys:
         return False
     parts = path.parts
-    if root is not None and len(parts) >= len(root.parts) and parts[: len(root.parts)] == root.parts:
-        parts = parts[len(root.parts) :]
+    if root is not None and len(parts) >= len(root.parts):
+        # normcase 补回 Path.relative_to 在 Windows 上的大小写不敏感语义.
+        root_parts = tuple(os.path.normcase(part) for part in root.parts)
+        head = tuple(os.path.normcase(part) for part in parts[: len(root_parts)])
+        if head == root_parts:
+            parts = parts[len(root_parts) :]
     if not include_self:
         parts = parts[:-1]
     return any(unicodedata.normalize("NFC", part).casefold() in keys for part in parts)

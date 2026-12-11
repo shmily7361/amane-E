@@ -61,7 +61,7 @@ class LibraryScan:
         min_file_size: int = 0,
         media_extensions: frozenset[str] | None = None,
         subtitle_extensions: Sequence[str] | None = None,
-        excluded_folder_names: Sequence[str] | None = None,
+        excluded_folder_names: Sequence[str] | str | None = None,
         library_root: Path | None = None,
     ) -> None:
         self.patterns = patterns
@@ -71,6 +71,9 @@ class LibraryScan:
         self.media_extensions = MEDIA_EXTENSIONS if media_extensions is None else media_extensions
         self.subtitle_extensions = frozenset(ext.lower() for ext in (subtitle_extensions or ()))
         names = excluded_folder_names if excluded_folder_names is not None else DEFAULT_EXCLUDED_FOLDER_NAMES
+        # 裸字符串是 Sequence[str], 不拆开会遍历字符并静默排除 o/u/t/p.
+        if isinstance(names, str):
+            names = [names]
         # 库里落的是历史脏值时只跳过非法项, 不让整次扫描失败.
         cleaned: list[str] = []
         for name in names:
