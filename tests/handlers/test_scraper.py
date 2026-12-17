@@ -1015,6 +1015,50 @@ class TestRefreshHandler:
         assert await repo.get_media_file_by_path(str(tmp_path / "note.nfo")) is None
 
     @pytest.mark.asyncio(loop_scope="function")
+    @pytest.mark.parametrize("recursive", [True, False], ids=["recursive", "nonrecursive"])
+    async def test_add_and_remove_limits_deletions_to_scan_scope(
+        self, repo: Repository, tmp_path: Path, recursive: bool
+    ) -> None:
+        scope = tmp_path / "selected"
+        nested = scope / "nested"
+        sibling = tmp_path / "selected-other"
+        nested.mkdir(parents=True)
+        sibling.mkdir()
+        kept = scope / "MIDV-101.mp4"
+        missing = scope / "MIDV-102.mp4"
+        deep = nested / "MIDV-103.mp4"
+        outside = sibling / "MIDV-104.mp4"
+        kept.touch()
+        outside.touch()
+        library = await repo.create_library(name="t", path=str(tmp_path))
+        assert library.id is not None
+        metadata = await repo.upsert_metadata("MIDV-104")
+        assert metadata.id is not None
+        for path in (kept, missing, deep):
+            await repo.create_media_file(library.id, path=str(path))
+        await repo.create_media_file(
+            library.id, path=str(outside), status=MediaFileStatus.SCRAPED, metadata_id=metadata.id
+        )
+
+        result = await RefreshHandler(repo).handle(
+            RefreshPayload(
+                library_id=library.id,
+                path=str(scope),
+                recursive=recursive,
+                scan={ScanMode.add, ScanMode.remove},
+                scrape=set(),
+            )
+        )
+
+        assert result.success and result.result is not None
+        assert result.result.removed == (2 if recursive else 1)
+        assert await repo.get_media_file_by_path(str(kept)) is not None
+        assert await repo.get_media_file_by_path(str(missing)) is None
+        assert (await repo.get_media_file_by_path(str(deep)) is None) == recursive
+        retained = await repo.get_media_file_by_path(str(outside))
+        assert retained is not None and retained.metadata_id == metadata.id
+
+    @pytest.mark.asyncio(loop_scope="function")
     async def test_remove_only_checks_db_paths(self, repo: Repository, tmp_path):
         """仅 remove 不对整树 glob, 对库内路径 exists: 磁盘上没有的记录删掉, 还在的保留."""
         lib = await repo.create_library(name="t", path=str(tmp_path))
@@ -1183,6 +1227,73 @@ class TestRefreshHandler:
         assert result.result.scrape == n
         scrapes = [f for f in (result.followups or []) if f.task_type == TaskType.SCRAPE]
         assert len(scrapes) == n
+
+    @pytest.mark.asyncio(loop_scope="function")
+    @pytest.mark.parametrize("recursive", [True, False], ids=["recursive", "nonrecursive"])
+    async def test_scrape_fanout_limited_to_scan_scope(self, repo: Repository, tmp_path: Path, recursive: bool) -> None:
+        """扫描子目录只派生范围内的 SCRAPE: 同前缀兄弟与范围外待处理文件不入队."""
+        scope = tmp_path / "foo"
+        nested = scope / "nested"
+        sibling = tmp_path / "foobar"
+        nested.mkdir(parents=True)
+        sibling.mkdir()
+        paths = {
+            "scope": scope / "MIDV-101.mp4",
+            "nested": nested / "MIDV-102.mp4",
+            "sibling": sibling / "MIDV-103.mp4",
+            "new": scope / "MIDV-104.mp4",
+            "skip": scope / "MIDV-105.mp4",
+        }
+        for path in paths.values():
+            path.write_bytes(b"\x00" * 100)
+        library = await repo.create_library(name="t", path=str(tmp_path))
+        assert library.id is not None
+        pending_scope = await repo.create_media_file(library.id, path=str(paths["scope"]))
+        pending_nested = await repo.create_media_file(library.id, path=str(paths["nested"]))
+        pending_sibling = await repo.create_media_file(library.id, path=str(paths["sibling"]))
+        skipped = await repo.create_media_file(library.id, path=str(paths["skip"]), status=MediaFileStatus.SKIP)
+        assert pending_scope.id is not None and pending_nested.id is not None
+        assert pending_sibling.id is not None and skipped.id is not None
+
+        result = await RefreshHandler(repo=repo).handle(
+            RefreshPayload(library_id=library.id, path=str(scope), recursive=recursive)
+        )
+
+        assert result.success is True
+        assert result.result is not None
+        new_media = await repo.get_media_file_by_path(str(paths["new"]))
+        assert new_media is not None and new_media.id is not None
+        expected = {pending_scope.id, new_media.id} | ({pending_nested.id} if recursive else set())
+        scrapes = [f for f in (result.followups or []) if f.task_type == TaskType.SCRAPE]
+        assert {f.payload["media_file_id"] for f in scrapes} == expected
+        assert result.result.scrape == len(expected)
+
+    @pytest.mark.asyncio(loop_scope="function")
+    @pytest.mark.parametrize("recursive", [None, False], ids=["default-recursive", "nonrecursive"])
+    async def test_scrape_fanout_library_scope(self, repo: Repository, tmp_path: Path, recursive: bool | None) -> None:
+        """整库扫描仍覆盖整库, 非递归时与子目录范围同样只取直属文件."""
+        nested = tmp_path / "nested"
+        nested.mkdir()
+        top = tmp_path / "MIDV-201.mp4"
+        deep = nested / "MIDV-202.mp4"
+        top.write_bytes(b"\x00" * 100)
+        deep.write_bytes(b"\x00" * 100)
+        library = await repo.create_library(name="t", path=str(tmp_path))
+        assert library.id is not None
+        top_media = await repo.create_media_file(library.id, path=str(top))
+        deep_media = await repo.create_media_file(library.id, path=str(deep))
+        assert top_media.id is not None and deep_media.id is not None
+
+        result = await RefreshHandler(repo=repo).handle(
+            RefreshPayload(library_id=library.id, path=str(tmp_path), recursive=recursive)
+        )
+
+        assert result.success is True
+        assert result.result is not None
+        expected = {top_media.id, deep_media.id} if recursive is not False else {top_media.id}
+        scrapes = [f for f in (result.followups or []) if f.task_type == TaskType.SCRAPE]
+        assert {f.payload["media_file_id"] for f in scrapes} == expected
+        assert result.result.scrape == len(expected)
 
 
 class _StillsCrawler:

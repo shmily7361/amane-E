@@ -1302,6 +1302,7 @@ export const Body_install_pluginSchema = {
             anyOf: [
                 {
                     type: 'string',
+                    format: 'binary',
                     contentMediaType: 'application/octet-stream'
                 },
                 {
@@ -6268,6 +6269,17 @@ export const MetadataLocksRequestSchema = {
     type: 'object',
     title: 'MetadataLocksRequest',
     description: '整体替换锁定字段集合.'
+} as const;
+
+export const MetadataMatchGroupSchema = {
+    type: 'string',
+    enum: [
+        'actor',
+        'director',
+        'tag',
+        'user_tag'
+    ],
+    title: 'MetadataMatchGroup'
 } as const;
 
 export const MetadataMergeEntriesRequestSchema = {

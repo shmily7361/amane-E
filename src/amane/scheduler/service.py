@@ -15,6 +15,7 @@ from ..events import EventBus, EventType
 from ..handlers._common import refresh_external_subtitle, register_media_file, scan_library
 from ..handlers.models import ScrapePayload
 from ..library import LibraryFileKind, LibraryScan
+from ..library.rules import POINTER_EXTENSIONS
 from ..parsing import infer_content_type, parse_file_info
 from ..utils.path import is_descendant, path_is_under
 from .clouddrive import CloudDriveChange, CloudDriveRoute, local_for, match_route
@@ -22,6 +23,7 @@ from .watcher import FileWatcher
 
 if TYPE_CHECKING:
     from ..db.models import MediaFile
+    from ..db.repo_types import MediaFileUpdates
     from ..db.repository import Repository
 
 logger = structlog.get_logger()
@@ -461,7 +463,10 @@ class WatcherService:
             if src_route.library_id == dest_route.library_id:
                 if self._accept_cloud_file(dest_route, dest):
                     library = await self._repo.get_library(dest_route.library_id)
-                    write = await self._repo.update_media_file_path(media.id, str(dest))
+                    updates: MediaFileUpdates = {}
+                    if dest.suffix.lower() in POINTER_EXTENSIONS:
+                        updates["size"] = None
+                    write = await self._repo.update_media_file_path(media.id, str(dest), updates=updates)
                     if write.occupant is not None:
                         logger.warning(
                             "cloud rewrite target occupied",
@@ -582,7 +587,11 @@ class WatcherService:
 
         assert media.id is not None
         library = await self._repo.get_library(library_id)
-        write = await self._repo.update_media_file_path(media.id, dest_str)
+        updates: MediaFileUpdates = {}
+        if dest.suffix.lower() in POINTER_EXTENSIONS:
+            # .strm 指针移动后旧 size 不再代表目标内容.
+            updates["size"] = None
+        write = await self._repo.update_media_file_path(media.id, dest_str, updates=updates)
         if write.occupant is not None:
             logger.warning(
                 "file move target occupied",

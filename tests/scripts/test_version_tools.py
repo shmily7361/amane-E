@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from amane.release import is_newer
 from scripts import bump_fork_version as fork_mod
 from scripts import export_openapi as export_mod
 from scripts.bump_version import BumpError
@@ -87,6 +88,20 @@ def test_parse_fork_target_supports_optional_patch() -> None:
     for invalid in ("E0.29.1.2", "0.29.1"):
         with pytest.raises(BumpError):
             fork_mod.parse_target(invalid)
+
+
+def test_parse_fork_target_uses_latest_merged_upstream_patch(tmp_path: Path) -> None:
+    root = _init_repo(tmp_path, upstream_tag="v0.33.0", upstream_heading="v0.33.0")
+    _git(root, "tag", "v0.33.1")
+
+    target = fork_mod.parse_target("E0.33", root=root)
+    assert (target.display, target.base, target.full, target.tag) == (
+        "E0.33",
+        "0.33.1",
+        "0.33.1+e0.33",
+        "vE0.33",
+    )
+    assert is_newer("v0.33.1", target.full) is False
 
 
 def test_changelog_supports_three_segment_alias() -> None:

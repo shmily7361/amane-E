@@ -15,24 +15,33 @@ COPY web/ .
 RUN pnpm build
 
 # --- Python 依赖阶段 ---
-FROM python:3.14-slim AS base
+# 基础镜像不带解释器: 解释器与桌面端、CI 一样由 uv 托管安装, SQLite 版本随托管解释器固定, 不随基础镜像变化.
+# 不用 alpine: onnxruntime 没有 musllinux wheel, glibc 才是要的.
+FROM debian:trixie-slim AS base
 WORKDIR /app
+# uv 下载解释器与 wheel 都走 HTTPS, 裸 debian 没有根证书.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 # 固定 uv 版本, 避免 latest 漂移导致镜像构建不可复现.
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/uv
-# 解释器由基础镜像提供, 禁止 uv 另下托管版本. .python-version 一并拷入, 让"镜像该给哪个
-# 小版本"成为显式请求: 基础镜像被换成 3.15 时会立刻失败, 而不是静默换解释器后照常出包.
-ENV UV_PYTHON_DOWNLOADS=never \
+# 托管解释器落在 /opt/python, 与 .venv 是两个目录; 最终阶段 FROM base, 两者都留在镜像里.
+ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     TZ=Asia/Shanghai
 
 COPY pyproject.toml uv.lock README.md .python-version ./
+# 版本取自 .python-version; 放在 COPY src 之前, 源码变动不会让这一层失效.
+RUN uv python install
 COPY src ./src
 RUN uv sync --no-dev --frozen --no-editable
 
 # --- 最终镜像 ---
 FROM base
+# libstdc++6: onnxruntime 动态链接 libstdc++, 裸 debian 不带.
 # libgomp1: 超分二进制的运行时依赖, Real-ESRGAN 与 waifu2x 都动态链接 libgomp.
 # postgresql-client: r18.dev dump 导入走 psql -f 子进程 (见 docs/dev/crawlers.md). 不配 r18 时无害.
-RUN export DEBIAN_FRONTEND=noninteractive && apt-get update && apt-get install -y --no-install-recommends libgomp1 postgresql-client tzdata \
+# tzdata: 定时任务按本地时区触发; 时区沿用本地定制 Asia/Shanghai.
+RUN export DEBIAN_FRONTEND=noninteractive && apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libstdc++6 libgomp1 postgresql-client tzdata \
     && ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime \
     && echo "${TZ}" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*
@@ -44,6 +53,7 @@ VOLUME ["/data", "/media"]
 
 ENV AMANE_DATA_DIR=/data
 ENV AMANE_LOG_DIR=/data/logs
+# .venv/bin/python 是指向 /opt/python 的符号链接, 因此 python 解析到托管解释器.
 ENV PATH="/app/.venv/bin:$PATH"
 ENV UV_NO_SYNC=1
 

@@ -231,6 +231,13 @@ class FacetItem(BaseModel):
     is_favorite: bool = False
 
 
+class MetadataMatchGroup(StrEnum):
+    ACTOR = "actor"
+    DIRECTOR = "director"
+    TAG = "tag"
+    USER_TAG = "user_tag"
+
+
 class ActorBrowseItem(BaseModel):
     """列表行不含简介/别名/源字典; 那些字段仅详情填充."""
 
@@ -278,7 +285,8 @@ class ActorBrowseParams(BaseModel):
     cup_max: str | None = Field(default=None, description="罩杯上界")
     birthplace: str | None = Field(default=None, description="出生地包含匹配")
     ids: list[int] | None = Field(default=None, description="限制为这些演员主键")
-    user_tag_ids: list[int] | None = Field(default=None, description="按用户标签筛选; 多值为 AND")
+    user_tag_ids: list[int] | None = Field(default=None, description="按用户标签筛选")
+    user_tag_match: Literal["all", "any"] = Field(default="all", description="用户标签组内匹配方式")
     saved_query_id: int | None = Field(
         default=None, description="Saved query preset id; AND with other filters via SQL subquery"
     )
@@ -369,6 +377,7 @@ class MediaFileUpdates(TypedDict, total=False):
     codec: str | None
     status: MediaFileStatus
     metadata_id: int | None
+    definition: str | None
     has_external_subtitle: bool
 
 

@@ -24,7 +24,7 @@ from ...parsing import parse_file_info
 from ...parsing.file_info import SubtitleIndex
 from ...utils.path import is_name_surrogate, path_key
 from ...utils.threads import in_thread
-from ..rules import TRASH_DIRNAME
+from ..rules import TRASH_DIRNAME, media_file_size
 from ..scan import LibraryFileKind, LibraryHit, LibraryScan, UnwantedKind
 from .orphan import (
     ORPHAN_COOLDOWN_SECONDS,
@@ -663,7 +663,7 @@ def _process_file(
     """登记无效文件条目; 返回命中的无效规则 (未登记或不是无效文件则为 None)."""
     if kind is LibraryFileKind.MEDIA:
         if state.collect_media:
-            state.media.append(LibraryHit(path, kind))
+            state.media.append(LibraryHit(path, kind, size=media_file_size.sync(path, entry_stat=child_stat)))
         return None
     unwanted = scan.unwanted_kind(path)
     if unwanted is None:

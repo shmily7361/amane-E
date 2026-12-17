@@ -28,7 +28,7 @@ class NameMappingRepoMixin(RepositoryMixinBase):
         if not key or not normalized:
             return
         now = _utcnow()
-        async with self._session() as session:
+        async with self._write_session() as session:
             await acquire_write_lock(session)
             row = await session.get(NameMapping, key)
             if row is None:

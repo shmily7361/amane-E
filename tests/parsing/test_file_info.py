@@ -44,6 +44,9 @@ CASES: list[object] = [
     _Case("MIDV-123-01.mp4"),
     _Case("MIDV-123-10.mp4"),
     _Case("MIDV-123-12.mp4"),
+    # 分集号后的已识别尾标 (破解 / 中字) 不覆盖分集
+    _Case("SIVR-514-1-U.mp4", cd=1, mosaic="cracked", number="SIVR-514"),
+    _Case("FC2PPV-2903593-5-C.mp4", cd=5, has_subtitle=True, number="FC2-2903593", content_type=ContentType.FC2),
     # --- 字幕 ---
     _Case("MIDV-123-C.mp4", has_subtitle=True, number="MIDV-123"),
     _Case("MIDV-123-UC.mp4", has_subtitle=True, mosaic="cracked", number="MIDV-123"),
@@ -130,7 +133,11 @@ CASES: list[object] = [
     _Case("ABC-123 4K.mp4", definition="4K", number="ABC-123"),
     _Case("ABC-123 1080p uncensored.mp4", mosaic="uncensored", definition="1080p", number="ABC-123"),
     # 帧率后缀仍识别分辨率
+    _Case("ABC-123.8K120.mp4", definition="8K", number="ABC-123"),
+    _Case("ABC-123.4k60.hevc.mp4", definition="4K", number="ABC-123"),
     _Case("ABC-123.1080p60.mp4", definition="1080p", number="ABC-123"),
+    _Case("ABC-123.1080p50.mp4", definition="1080p", number="ABC-123"),
+    _Case("ABC-123.1080p240.mp4", definition="1080p", number="ABC-123"),
     _Case("ABC-123.2160p30.mp4", definition="4K", number="ABC-123"),
     # 帧率 / 位深标记整段剥除: 尾段不得被无短横线素人规则吸成番号
     _Case("/media/ABC-123-60FPS-98T.mp4", number="ABC-123", content_type=ContentType.CENSORED),
@@ -157,6 +164,10 @@ CASES: list[object] = [
     _Case("SKYHD-172.mp4", number="SKYHD-172"),
     _Case("ABC-123.HDTV.mp4", number="ABC-123"),
     _Case("ABC-123.4KS.mp4", number="ABC-123"),
+    _Case("4k688.com@ABC-123.mp4", number="ABC-123"),
+    _Case("4k688.com@ABC-123.1080p.mp4", definition="1080p", number="ABC-123"),
+    _Case("ABC-123.8k688.mp4", number="ABC-123"),
+    _Case("ABC-123.1080p600.mp4", number="ABC-123"),
     _Case("ABC-2160.mp4"),
     _Case("ABC-123.1080.mp4", number="ABC-123"),
     # 带 p 的分辨率片段整段剥除, 数字不并入番号
@@ -404,6 +415,8 @@ CASES: list[object] = [
         number="MIDV-123",
         content_type=ContentType.CENSORED,
     ),
+    # 标题中标准番号位于素人形态之前时取标准番号
+    _Case("IPZZ-545 20FUCK 20発.mp4", number="IPZZ-545", content_type=ContentType.CENSORED),
 ]
 
 
@@ -582,6 +595,12 @@ EXTRACT_NUMBER_CASES: list[tuple[str, str | None]] = [
     ("ARA-423", "261ARA-423"),
     ("261ARA-423", "261ARA-423"),
     ("GARA-006", "GARA-006"),
+    # 标准番号与素人形态同时命中时取起点更靠前者
+    ("IPZZ-545 20FUCK 20発", "IPZZ-545"),
+    ("20FUCK 20発 IPZZ-545", "20FUCK-20"),
+    ("200GANA-1234", "200GANA-1234"),
+    ("200GANA-1234 IPZZ-545", "200GANA-1234"),
+    ("IPZZ-545 200GANA-1234", "IPZZ-545"),
     ("今週の新作をお届けします", None),
     ("Weekly Update", None),
     ("", None),
@@ -612,6 +631,33 @@ DETECT_CD_CASES: list[tuple[str, int | None]] = [
     ("MIDV-123-1.srt", 1),
     ("MIDV-123.srt", None),
     ("/media/CD2/MIDV-123.srt", None),
+    # 分集号后可接已识别的尾标
+    ("SIVR-514-1-U.mp4", 1),
+    ("FC2PPV-2903593-5-C.mp4", 5),
+    ("SIVR-514-1.mp4", 1),
+    ("ABP-554-CD1.mp4", 1),
+    ("SIVR-514-1-UC.mp4", 1),
+    ("SIVR-514-1-1080p.mp4", 1),
+    ("SIVR-514-1-4K.mp4", 1),
+    ("SIVR-514-1-LTX.mp4", 1),
+    ("SIVR-514-1-U-4K.mp4", 1),
+    # 反例: 日期 / 两位 / 补零 / 未识别尾段都不算分集
+    ("2023-12-15.mp4", None),
+    ("2023-12-15-4K.mp4", None),
+    # 日期尾段的末段是单数字, 剥掉尾标后同样不算分集; 日期后的合法分集仍认
+    ("SIVR-514-2023-12-5-4K.mp4", None),
+    ("SIVR-514-2023-12-5.mp4", None),
+    ("SIVR-514-2023-12-5-C.mp4", None),
+    ("SIVR-514-2023-12-5-1-4K.mp4", 1),
+    # 左侧仍是数字的 4 位子串不是日期: 数字番号尾段的 -N 仍认
+    ("010115_01-2.mp4", 2),
+    ("010115_01-2-4K.mp4", 2),
+    ("010115-01-2.mp4", 2),
+    ("CPM-53.mp4", None),
+    ("SIVR-514-12.mp4", None),
+    ("SIVR-514-01.mp4", None),
+    ("SIVR-514-1-unknown.mp4", None),
+    ("SIVR-067-S01E1-LR_180.mp4", None),
 ]
 
 

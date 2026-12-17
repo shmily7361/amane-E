@@ -61,9 +61,8 @@ class MediaRepoMixin(RepositoryMixinBase):
         if path is not None:
             path = nfc_path(path)
             updates["path"] = path
-        async with self._session() as session:
+        async with self._write_session() as session:
             if path is not None:
-                await acquire_write_lock(session)
                 existing = await self._find_media_file_by_path(session, path)
                 if existing is not None:
                     return existing
@@ -275,7 +274,7 @@ class MediaRepoMixin(RepositoryMixinBase):
         return total
 
     async def update_media_file(self, media_id: int, **updates: Unpack[MediaFileUpdates]) -> MediaFile | None:
-        async with self._session() as session:
+        async with self._write_session() as session:
             media = await session.get(MediaFile, media_id)
             if media is None:
                 return None
@@ -297,6 +296,8 @@ class MediaRepoMixin(RepositoryMixinBase):
                 media.status = updates["status"]
             if "metadata_id" in updates:
                 media.metadata_id = updates["metadata_id"]
+            if "definition" in updates:
+                media.definition = updates["definition"]
             if "has_external_subtitle" in updates:
                 media.has_external_subtitle = updates["has_external_subtitle"]
             media.updated_at = _utcnow()
@@ -305,14 +306,17 @@ class MediaRepoMixin(RepositoryMixinBase):
             await session.refresh(media)
             return media
 
-    async def update_media_file_path(self, media_id: int, path: str) -> MediaFilePathWrite:
+    async def update_media_file_path(
+        self, media_id: int, path: str, *, updates: MediaFileUpdates | None = None
+    ) -> MediaFilePathWrite:
         """占用判定与改 path 同处一个事务, 目标已被另一行占用时不写并交回那一行.
 
         调用方先查后写会让两个会话都看到路径空闲, 后提交者撞上 media_files.path 的 UNIQUE,
-        整个整理因此失败. 见 docs/dev/database.md.
+        整个整理因此失败. 见 docs/dev/database.md. `updates` 用于在同一事务内附带写入
+        由目标路径决定的其它列 (如 `.strm` 指针把 size 置空).
         """
         target = nfc_path(path)
-        async with self._session() as session:
+        async with self._write_session() as session:
             await acquire_write_lock(session)
             result = await session.exec(select(MediaFile).where(col(MediaFile.path) == target))
             existing = result.first()
@@ -323,6 +327,9 @@ class MediaRepoMixin(RepositoryMixinBase):
                 return MediaFilePathWrite(updated=None, occupant=None)
             media.path = target
             _apply_path_phase(media)
+            for key, value in (updates or {}).items():
+                if key != "path":
+                    setattr(media, key, value)
             media.updated_at = _utcnow()
             session.add(media)
             await session.commit()
@@ -330,7 +337,7 @@ class MediaRepoMixin(RepositoryMixinBase):
             return MediaFilePathWrite(updated=media, occupant=None)
 
     async def delete_media_file(self, media_id: int) -> bool:
-        async with self._session() as session:
+        async with self._write_session() as session:
             media = await session.get(MediaFile, media_id)
             if media is None:
                 return False
@@ -350,7 +357,7 @@ class MediaRepoMixin(RepositoryMixinBase):
         if not ids:
             return 0, 0
         deleted = 0
-        async with self._session() as session:
+        async with self._write_session() as session:
             for chunk in chunks(ids):
                 result = await session.exec(sqla_delete(MediaFile).where(col(MediaFile.id).in_(chunk)))
                 deleted += result.rowcount or 0

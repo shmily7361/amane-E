@@ -14,8 +14,9 @@ from ..library import (
     SidecarTemplateSet,
     scan_inventory,
 )
+from ..library.rules import POINTER_EXTENSIONS
 from ..parsing import infer_content_type, parse_file_info
-from ..utils.path import nfc_path, path_key
+from ..utils.path import nfc_path, path_is_under, path_key
 from ..utils.threads import path_exists, path_is_dir
 from ._common import register_media_file
 from .models import RefreshPayload, RefreshResult, ScanMode, ScrapePayload
@@ -23,6 +24,7 @@ from .protocol import FollowupTask, TaskHandler, TaskResult
 
 if TYPE_CHECKING:
     from ..db.models import MediaFile
+    from ..db.repo_types import MediaFileUpdates
     from ..db.repository import Repository
 
 logger = structlog.get_logger()
@@ -68,12 +70,13 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
         async for f in self._repo.iter_media_files_page(payload.library_id):
             existing_by_path[nfc_path(f.path)] = f
         existing = list(existing_by_path.values())
+        recursive = payload.recursive is not False
+        scope_key = path_key(scan_dir)
 
         if payload.scan:
             want_add = ScanMode.add in payload.scan
             want_remove = ScanMode.remove in payload.scan
-            # add 与 remove 同时启用: 一次遍历收集 seen, 再做集合差.
-            # 仅 remove: 不对整树 glob, 对库内记录逐条 exists (O(索引) 而非 O(磁盘树)).
+            # 仅 remove 时逐条检查库内记录, 不遍历磁盘树.
             seen: set[str] | None = set() if want_add and want_remove else None
 
             # 扫描磁盘并注册未见过的媒体.
@@ -85,7 +88,7 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
                     scan_dir,
                     library_id=payload.library_id,
                     library_root=library_root,
-                    recursive=payload.recursive if payload.recursive is not None else True,
+                    recursive=recursive,
                     patterns=payload.patterns or [],
                     scan=scan,
                     subtitle_extensions=library.subtitle_extensions if library is not None else (),
@@ -120,18 +123,24 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
                     if walked % _WALK_LOG_EVERY == 0:
                         logger.info("scan walking", path=payload.path, seen=walked, added=added)
                     if file_key not in existing_by_path:
-                        media = await register_media_file(self._repo, payload.library_id, file_path, library=library)
+                        media = await register_media_file(self._repo, payload.library_id, file_path, scan_hit=hit)
                         existing_by_path[file_key] = media
                         added += 1
                     else:
-                        subtitles += await self._sync_external_subtitle(existing_by_path[file_key], hit)
+                        subtitles += await self._sync_media_file(existing_by_path[file_key], hit)
                 if added:
                     logger.info("new files discovered", path=payload.path, count=added)
 
-            # 删除索引中已不存在的记录.
             if want_remove:
                 if seen is not None:
-                    missing = [f for f in existing if nfc_path(f.path) not in seen]
+                    # 遍历只覆盖指定范围, 范围外未命中的记录不参与差集.
+                    missing = [
+                        f
+                        for f in existing
+                        if nfc_path(f.path) not in seen
+                        and path_is_under(f.path, scan_dir)
+                        and (recursive or path_key(Path(f.path).parent) == scope_key)
+                    ]
                 else:
                     missing = []
                     for f in existing:
@@ -145,7 +154,11 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
                     removed += deleted
 
         scrape_statuses = payload.scrape
-        media_files = [f async for f in self._repo.iter_media_files_page(payload.library_id, statuses=scrape_statuses)]
+        media_files = [
+            f
+            async for f in self._repo.iter_media_files_page(payload.library_id, statuses=scrape_statuses)
+            if path_is_under(f.path, scan_dir) and (recursive or path_key(Path(f.path).parent) == scope_key)
+        ]
 
         # 扇出 SCRAPE; 只描述后继, 由完成事务创建.
         followups = []
@@ -183,13 +196,18 @@ class RefreshHandler(TaskHandler[RefreshPayload, RefreshResult]):
 
         return TaskResult(True, result=RefreshResult(added=added, removed=removed, scrape=scrape), followups=followups)
 
-    async def _sync_external_subtitle(self, media: MediaFile, hit: LibraryHit) -> int:
-        """按本次遍历所见回写已登记行的外挂字幕标记; 未变化返回 0.
-
-        标记的其它写入点是视频登记与换 path, 二者都不覆盖存量行, 因此库扫描是存量行唯一的补齐途径.
-        """
-        if media.has_external_subtitle == hit.has_companion_subtitle:
+    async def _sync_media_file(self, media: MediaFile, hit: LibraryHit) -> int:
+        updates: MediaFileUpdates = {}
+        if media.has_external_subtitle != hit.has_companion_subtitle:
+            updates["has_external_subtitle"] = hit.has_companion_subtitle
+        if media.size != hit.size and (hit.size is not None or hit.path.suffix.lower() in POINTER_EXTENSIONS):
+            updates["size"] = hit.size
+        if media.definition is not None:
+            definition = parse_file_info(hit.path).definition
+            if definition != media.definition:
+                updates["definition"] = definition
+        if not updates:
             return 0
         assert media.id is not None
-        await self._repo.update_media_file(media.id, has_external_subtitle=hit.has_companion_subtitle)
-        return 1
+        updated = await self._repo.update_media_file(media.id, **updates)
+        return int(updated is not None and "has_external_subtitle" in updates)

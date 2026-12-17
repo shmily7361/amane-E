@@ -20,12 +20,21 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
 
 个人媒体库单机部署: 无需多进程并发写入, 零运维 (Docker 用户不必额外起数据库容器), 文件级备份方便. 已知约束是不支持部分 ALTER TABLE、写入排他锁、JSON 字段无法高效查询 — 个人规模可接受, 超过百万行需评估迁移到 PostgreSQL. 手工备份必须用 online backup, WAL 模式下不能只 `cp amane.db`. 单条语句的绑定变量数有上限 (SQLite 3.32 起为 32766), 数量随数据增长的 id 列表必须经 `src/amane/db/repos/base.py::chunks` 分批绑定, 不得整批放进一个 `IN`.
 
+## 索引
+
+列表降序索引自带 rowid 升序, 可满足 `ORDER BY x DESC, id ASC`; 反向扫描仅需对并列行排序.
+
+`MediaFile.metadata_id` 的部分索引排除 `NULL`: 未关联文件不参与启动期统计, 避免片库筛选按每条元数据重复扫描媒体文件表.
+
 ## 写入事务边界
 
 这类写入读取前统一经 `src/amane/db/repos/base.py::acquire_write_lock` 取得写锁 (条目的 upsert / update / merge、分类治理、用户标签挂载、媒体文件按路径登记含整理侧 `MediaFile.path` 改路径); 事务由 Repo 公开方法提交, `src/amane/db/repos/facet_helpers.py` 内的 helper 不提交. 也可写成带源状态谓词的单条 UPDATE 并检查命中行数 (任务状态迁移, 见 `src/amane/db/repos/tasks.py`).
 
+- Repository 与 ResourceStore 共用主库写入锁. 纯读使用 `_session()`, 写入及同一事务内的读取使用 `_write_session()`. 写会话先排队再借连接, 关闭后释放锁. 联网、资源生成和内容校验在锁外, 正式路径只在取得 SQLite 写锁后变更.
 - 写锁是库级的, 从取得写锁到提交之间其它写入被阻塞. 临界区内不允许出现联网或磁盘等待, 否则全库写入一并被拖住.
-- 写事务内不得再借连接: 会话已从池里取走一条, 事务内另开会话 (`set_media_hook` 之类会回查库的钩子) 让单次写入同时占两条, 并发写入互相等对方的第二条, 池耗尽后按 pool_timeout 超时. 这类钩子一律放在会话退出之后调用.
+- 临界区内的查询也须收敛: 条目写入所需的分类规则按本行候选名一次读出 (候选名含别名表解析出的展示名, 见 [data-model.md](data-model.md)「分类索引」), 不读整张规则表 — 规则表规模由用户决定, 全表读会线性拉长千次写入的持锁时间.
+- 写事务内不得再借连接或嵌套写会话 (`set_media_hook` 之类会回查库的钩子须放在会话退出之后), 否则单次写入同时占两条连接, 并发写入互相等对方的第二条, 池耗尽后按 pool_timeout 超时.
+- 本分支新增的写方法 (`upsert_name_mapping` / `mark_metadata_pending_writeback` / `clear_metadata_pending_writeback` / `create_media_file`) 也必须使用 `_write_session()`, 不能停留在 `_session()` + `acquire_write_lock(session)`.
 - 会话在进入该调用之前不得已有未结束的数据库事务, 否则 `BEGIN IMMEDIATE` 失败.
 - 该写法依赖驱动不自行发出 `BEGIN`; 驱动或方言改为显式发出时失效.
 - 番号比较一律经 `src/amane/db/models.py::metadata_number_predicate`, 才能命中 `ix_metadata_number`.
@@ -45,6 +54,7 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
 2. **库中 revision 不在脚本树内** (程序被回退): 不备份、不升级, 直接报错, 保留现有备份待手工恢复.
 3. **落后 head**: 先用 sqlite3 **online backup API** 写 `{db}.pre-migrate-{oldrev}-{utc}.bak` (含 WAL 一致快照; 同目录保留最近 5 份), 再升级.
 4. **迁移连接**单独 `autocommit=False` + Alembic `transactional_ddl=True`: 单次 revision 内 DDL 与 `alembic_version` 同事务, 失败则回滚, 避免「表已创建但版本未升」的半成品. 业务连接不修改事务模式, 仍只开 WAL + FK.
+5. **统计刷新**: 迁移完成后在业务引擎的短连接上执行 `PRAGMA analysis_limit=2000` + `ANALYZE`, 补齐 `sqlite_stat1`; 不用 `PRAGMA optimize`: 它依据 btree 路径的粗糙行数估计判断是否重新分析, 阈值边缘的结论跨平台不一致. 否则规划器对等值谓词一律估 10 行, 多个谓词并存的查询会选错索引. 该连接把 `busy_timeout` 降到 1s, 写锁被占用时放弃刷新并记 warning, 不阻断启动.
 
 迁移内不允许文件系统 I/O 与其它无界等待: 整条链共用一个事务, 中止即整体回滚、重试仍从零开始, 而网盘挂载点上逐目录列举会把启动阻塞数分钟以上且没有可见进度. 需要遍历磁盘的回填由运行期承担 (如 `REFRESH` 库扫描). 迁移内也不允许中途 `commit()`: DDL 会随之提前落盘, 而 `alembic_version` 在 revision 返回后才推进, 失败后重跑报 `duplicate column name`.
 

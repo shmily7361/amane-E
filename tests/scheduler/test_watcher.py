@@ -512,6 +512,7 @@ class TestWatcherService:
         media = await repo.get_media_file_by_path(str(test_file))
         assert media is not None
         assert media.number == "MIDV-123"
+        assert media.size == 100
         assert await repo.list_tasks() == []
 
     @pytest.mark.asyncio(loop_scope="function")
@@ -647,6 +648,21 @@ class TestWatcherService:
         updated = await repo.get_media_file(media.id)
         assert updated is not None
         assert updated.path == str(dest)
+
+    @pytest.mark.asyncio(loop_scope="function")
+    async def test_on_file_moved_to_pointer_clears_size(self, service, repo: Repository, tmp_path: Path):
+        """.strm 指针移动后旧视频大小不能残留."""
+        src = tmp_path / "old.mp4"
+        dest = tmp_path / "new.strm"
+        media = await repo.create_media_file(library_id=1, path=str(src), size=1024)
+        assert media.id is not None
+
+        await service._on_file_moved(src, dest, 1)
+
+        updated = await repo.get_media_file(media.id)
+        assert updated is not None
+        assert updated.path == str(dest)
+        assert updated.size is None
 
     @pytest.mark.asyncio(loop_scope="function")
     async def test_on_file_moved_with_occupied_destination_keeps_source(

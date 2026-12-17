@@ -6,8 +6,9 @@
     python scripts/bump_fork_version.py E0.30
     python scripts/bump_fork_version.py E0.29.1 --dry-run
 
-E0.30 对应 PEP 440 版本 ``0.30.0+e0.30``; E0.29.1 对应 ``0.29.0+e0.29.1``.
-base 必须已合入 ``vX.Y.0``, 展示 tag 为 ``vE<major>.<minor>[.<patch>]``.
+E0.30 对应 PEP 440 版本 ``<已合入的同 minor 最新官方 tag>+e0.30``, 例如已合入 v0.33.1 时为 ``0.33.1+e0.33``;
+E0.29.1 对应 ``<base>+e0.29.1``. base 取 HEAD 祖先中 ``vX.Y.<patch>`` 版本号最大的官方 tag,
+展示 tag 为 ``vE<major>.<minor>[.<patch>]``.
 只本地提交与打 tag, 不 push.
 """
 
@@ -51,16 +52,32 @@ class ForkVersion:
         return f"v{self.display}"
 
 
-def parse_target(raw: str) -> ForkVersion:
+def parse_target(raw: str, root: Path = ROOT) -> ForkVersion:
     match = _TARGET.match(raw.strip())
     if match is None:
         raise BumpError(f"目标格式应为 E<major>.<minor>[.<patch>], 收到: {raw}")
     major, minor, patch = match.group("major"), match.group("minor"), match.group("patch")
     suffix = f".{patch}" if patch is not None else ""
+
+    # base 不能写死 .0: 上游同一 minor 可能已发 patch (如 v0.33.1), 否则分支版会旧于已合入代码,
+    # 更新提示会把官方 patch 误判成升级. 取 HEAD 祖先中该 minor 的最大官方 tag.
+    # git tag --list 用 glob 而不是正则, 不要用 re.escape 拼 pattern.
+    pattern = f"v{major}.{minor}.*"
+    tags = git(root, "tag", "--merged", "HEAD", "--list", pattern).splitlines()
+    candidates: list[tuple[int, str]] = []
+    tag_re = re.compile(rf"^v{re.escape(major)}\.{re.escape(minor)}\.([0-9]+)$")
+    for tag in tags:
+        found = tag_re.match(tag.strip())
+        if found is not None:
+            candidates.append((int(found.group(1)), tag.strip()))
+    if not candidates:
+        raise BumpError(f"HEAD 祖先中找不到 v{major}.{minor}.* 官方 tag, 先合入对应上游版本")
+    base_tag = max(candidates)[1]
+    base = base_tag[1:]  # 去掉前导 v
     return ForkVersion(
         display=f"E{major}.{minor}{suffix}",
-        base=f"{major}.{minor}.0",
-        full=f"{major}.{minor}.0+e{major}.{minor}{suffix}",
+        base=base,
+        full=f"{base}+e{major}.{minor}{suffix}",
     )
 
 
@@ -141,7 +158,7 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT) -> int:
 
     written = False
     try:
-        target = parse_target(args.target)
+        target = parse_target(args.target, root=root)
         current = pyproject_version(root)
         unexpected = extra_paths(git_changed_paths(root), PREBUMP_ALLOWED_PATHS)
         if unexpected:

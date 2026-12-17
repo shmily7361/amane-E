@@ -255,9 +255,12 @@ class TestCloudDriveIngest:
         await service.stop()
 
     @pytest.mark.asyncio(loop_scope="function")
-    async def test_file_rename_updates_path(self, service: WatcherService, repo: Repository, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(("destination", "size"), [("b.mp4", 32), ("b.strm", None)])
+    async def test_file_rename_updates_path(
+        self, service: WatcherService, repo: Repository, tmp_path: Path, destination: str, size: int | None
+    ) -> None:
         src = tmp_path / "a.mp4"
-        dest = tmp_path / "b.mp4"
+        dest = tmp_path / destination
         src.write_bytes(b"x" * 32)
         dest.write_bytes(b"x" * 32)
         lib = await repo.create_library(
@@ -268,7 +271,7 @@ class TestCloudDriveIngest:
             automation=LibraryAutomation.WATCH,
         )
         assert lib.id is not None
-        await repo.create_media_file(library_id=lib.id, path=str(src))
+        await repo.create_media_file(library_id=lib.id, path=str(src), size=32)
         await service.start()
         await service.ingest_clouddrive(
             [
@@ -276,7 +279,7 @@ class TestCloudDriveIngest:
                     action="rename",
                     is_dir=False,
                     source_file="/115open/lib/a.mp4",
-                    destination_file="/115open/lib/b.mp4",
+                    destination_file=f"/115open/lib/{destination}",
                 )
             ]
         )
@@ -284,6 +287,7 @@ class TestCloudDriveIngest:
         moved = await repo.get_media_file_by_path(str(dest))
         assert moved is not None
         assert moved.library_id == lib.id
+        assert moved.size == size
         await service.stop()
 
     @pytest.mark.asyncio(loop_scope="function")
@@ -336,8 +340,10 @@ class TestCloudDriveIngest:
             ]
         )
         assert batches == [2]
-        assert await repo.get_media_file_by_path(str(video_a)) is not None
-        assert await repo.get_media_file_by_path(str(video_b)) is not None
+        first_media = await repo.get_media_file_by_path(str(video_a))
+        second_media = await repo.get_media_file_by_path(str(video_b))
+        assert first_media is not None and first_media.size == 32
+        assert second_media is not None and second_media.size == 32
         assert lib.id is not None
         await service.stop()
 

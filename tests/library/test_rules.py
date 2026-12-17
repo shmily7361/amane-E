@@ -20,7 +20,7 @@ from amane.library.rules import (
     validate_subtitle_extension,
     validate_trailer_pattern,
 )
-from amane.parsing import is_subtitle_of
+from amane.parsing import SubtitleIndex, is_subtitle_of
 
 SKIP_CASES = [
     ("(?i)trailer", "trailer.mp4", True),
@@ -161,6 +161,7 @@ def test_is_video_media_uses_scan_extensions(tmp_path: Path):
 
 
 SIZE_CASES = [
+    ("a.mp4", 0, 50, True, "empty regular file has a known size"),
     ("a.mp4", 10, 50, True, "below threshold"),
     ("a.mp4", 50, 50, False, "equal to threshold stays"),
     ("a.mp4", 51, 50, False, "above threshold"),
@@ -202,8 +203,12 @@ def test_is_undersized_video_broken_symlink_is_not_undersized(tmp_path: Path):
     assert is_undersized_video(link, 50) is False
 
 
-def test_is_undersized_video_stat_failure_is_not_undersized(tmp_path: Path):
-    assert is_undersized_video(tmp_path / "missing.mp4", 10) is False
+@pytest.mark.parametrize("exists", [False, True])
+def test_is_undersized_video_requires_a_regular_file(tmp_path: Path, exists: bool) -> None:
+    path = tmp_path / "directory.mp4"
+    if exists:
+        path.mkdir()
+    assert not is_undersized_video(path, 1_000_000)
 
 
 COMPANION_SUBTITLE_CASES = [
@@ -261,6 +266,14 @@ SUBTITLE_ASSOCIATION_CASES = [
     ("CD2/MIDV-123.mp4", "MIDV-123-CD2.srt", True),
     ("CD2/MIDV-123.mp4", "MIDV-123.srt", False),
     ("CD1/MIDV-123.mp4", "MIDV-123.srt", True),
+    ("SIVR-514-1-U.mp4", "SIVR-514-1-U.chs.srt", True),
+    ("SIVR-514-1-U.mp4", "SIVR-514-2-U.chs.srt", False),
+    ("SIVR-514-2-U.mp4", "SIVR-514-2-U.chs.srt", True),
+    ("SIVR-514-2-U.mp4", "SIVR-514-1-U.chs.srt", False),
+    ("SIVR-514-2-U.mp4", "SIVR-514-2-U.zh.srt", True),
+    ("SIVR-514-2-U.mp4", "SIVR-514-2-U.zh-CN.srt", True),
+    ("SIVR-514-1-U.mp4", "SIVR-514-2-U.zh.srt", False),
+    ("abc.mp4", "abc.chs.srt", True),
 ]
 
 
@@ -272,3 +285,24 @@ def test_subtitle_association(video: str, subtitle: str, associated: bool):
     传路径时直接父目录的 `CDn` 参与分集判定.
     """
     assert is_subtitle_of(video, subtitle) is associated
+
+
+SUBTITLE_INDEX_CASES = [
+    (["SIVR-514-2-U.chs.srt"], "SIVR-514-1-U.mp4", []),
+    (["SIVR-514-2-U.chs.srt"], "SIVR-514-2-U.mp4", ["SIVR-514-2-U.chs.srt"]),
+    (
+        ["SIVR-514-1-U.chs.srt", "SIVR-514-2-U.chs.srt"],
+        "SIVR-514-1-U.mp4",
+        ["SIVR-514-1-U.chs.srt"],
+    ),
+    (
+        ["SIVR-514-1-U.zh.srt", "SIVR-514-2-U.zh.srt"],
+        "SIVR-514-2-U.mp4",
+        ["SIVR-514-2-U.zh.srt"],
+    ),
+]
+
+
+@pytest.mark.parametrize(("names", "video", "expected"), SUBTITLE_INDEX_CASES)
+def test_subtitle_index_matches_suffix_after_cd(names: list[str], video: str, expected: list[str]):
+    assert SubtitleIndex(names, [".srt"]).find(video) == expected

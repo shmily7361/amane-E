@@ -538,6 +538,18 @@ class TestMediaFileRepo:
         assert write.updated is not None and write.updated.path == "/video/A.mp4"
 
     @pytest.mark.asyncio(loop_scope="function")
+    async def test_update_path_can_clear_size_in_same_write(self, repo: Repository):
+        """.strm 指针移动时在同一事务清掉旧 size, 不另开更新会话."""
+        media = await repo.create_media_file(library_id=1, path="/video/A.mp4", size=1024)
+        assert media.id is not None
+
+        write = await repo.update_media_file_path(media.id, "/video/A.strm", updates={"size": None})
+
+        assert write.updated is not None
+        assert write.updated.path == "/video/A.strm"
+        assert write.updated.size is None
+
+    @pytest.mark.asyncio(loop_scope="function")
     async def test_update_path_after_row_deleted(self, repo: Repository):
         """本行已被删除时不重建记录: 写回拿到的是不存在的行."""
         media = await repo.create_media_file(library_id=1, path="/video/A.mp4", number="A")
