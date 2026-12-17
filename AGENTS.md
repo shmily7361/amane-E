@@ -104,9 +104,9 @@ just bump patch|minor|major  # 发版: 升版本 + generate + 提交 + tag (不 
 just bump-dry patch          # 预览下一版本
 ```
 
-自定义分支的版本号约定: 对外称 `E0.29`, `pyproject.toml` 里写 PEP 440 形式 `0.29.0+e0.29`
-(hatchling / uv 不接受 `E0.29` 这类非法版本, 直接写会让 `uv sync` 与 Docker 构建失败).
-本地版本段只影响排序与展示, `0.29.0+e0.29` 高于官方 `0.29.0`, 低于 `0.29.1`, 更新检查不会误判.
+自定义分支的版本号约定: 对外称 `E<major>.<minor>[.<patch>]`, `pyproject.toml` 里写 PEP 440 形式 `<已合入的同 minor 最新官方 tag>+e<major>.<minor>[.<patch>]`
+(hatchling / uv 不接受 `E0.33` 这类非法版本, 直接写会让 `uv sync` 与 Docker 构建失败).
+例如已合入官方 `v0.33.1` 时, `E0.33` 写 `0.33.1+e0.33`, `E0.33.1` 写 `0.33.1+e0.33.1`; 本地版本段高于对应官方 base, 更新检查不会把已合入的官方 patch 误判为升级.
 `just bump` 面向官方语义化发版, 不识别 `E` 前缀的 changelog 标题, 自定义分支按下面三步手工发版:
 
 ```bash
@@ -180,7 +180,7 @@ formatter/linter 不通过时优先使用 `just fix` 自动修复, 不要手动�
 3. **后端质量**: `uv run ruff check .`、`uv run ruff format --check .`、`uv run ty check`。ty 只允许既有的可选浏览器依赖 `unresolved-import`。
 4. **前端质量**: 在 `web/` 跑 `pnpm check` 与 `pnpm build`；有 lint warning 须确认不是本次引入。
 5. **生成物**: API schema 变更必须 `just generate` / `pnpm gen-client`，提交 `web/openapi.json` 与 `web/src/client/` 的同步改动；不得手改生成文件。
-6. **数据库**: 新增/修改表结构必须通过 Alembic revision；检查 `uv run alembic heads` 单 head，迁移含 upgrade/downgrade 测试。本分支 head 应能串到 `2f7b9a4c1d3e`。
+6. **数据库**: 新增/修改表结构必须通过 Alembic revision；检查 `uv run alembic heads` 单 head，迁移含 upgrade/downgrade 测试。本分支 head 应能串到 `7653d7c203e7`。
 7. **文档**: 行为、架构或命令变化同步更新 `docs/dev/` / `docs/user/` 与本文档；措辞遵守 `docs/dev/writing.md` 和 `docs/dev/terms.md`。
 8. **回归风险**: 确认未回退本分支本地优化（增量写盘补偿、附属资源搬迁与 `.bif`、文件名→番号映射），未把临时日志、调试代码、密钥或生成缓存纳入提交。
 9. **远程操作**: push、开 PR、合并、回复 Issue 等必须经用户明确批准；本分支默认只本地提交，不推送。

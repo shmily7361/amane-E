@@ -87,6 +87,15 @@ def test_official_head_gains_fork_only_schema(tmp_path: Path) -> None:
 
         assert _read_templates(engine, "official") == _LEGACY_TEMPLATES
         assert _read_templates(engine, "official_blank") == _LEGACY_TEMPLATES
+
+        # E0.33 的 head 迁移同时补齐 exclude_folder_names 与上游新索引.
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT name, exclude_folder_names FROM libraries")).all()
+        exclude_values = {name: json.loads(value) for name, value in rows}
+        assert exclude_values == {"official": ["output"], "official_blank": ["output"]}
+        metadata_indexes = _index_names(engine, "metadata")
+        assert {"ix_metadata_created_at", "ix_metadata_title", "ix_metadata_release"} <= metadata_indexes
+        assert "ix_feed_items_unread" in _index_names(engine, "feed_items")
     finally:
         engine.dispose()
 

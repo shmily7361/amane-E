@@ -104,6 +104,20 @@ def test_parse_fork_target_uses_latest_merged_upstream_patch(tmp_path: Path) -> 
     assert is_newer("v0.33.1", target.full) is False
 
 
+def test_parse_fork_patch_keeps_upstream_patch_base(tmp_path: Path) -> None:
+    root = _init_repo(tmp_path, upstream_tag="v0.33.0", upstream_heading="v0.33.0")
+    _git(root, "tag", "v0.33.1")
+
+    target = fork_mod.parse_target("E0.33.1", root=root)
+    assert (target.display, target.base, target.full, target.tag) == (
+        "E0.33.1",
+        "0.33.1",
+        "0.33.1+e0.33.1",
+        "vE0.33.1",
+    )
+    assert is_newer("v0.33.1", target.full) is False
+
+
 def test_changelog_supports_three_segment_alias() -> None:
     text = "## E0.29.1\n\n- fork note\n\n## v0.29.0\n\n- upstream note\n"
 

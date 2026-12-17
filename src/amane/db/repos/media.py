@@ -29,6 +29,52 @@ def _apply_path_phase(media: MediaFile) -> None:
     media.definition = phase["definition"]
 
 
+_MEDIA_UPDATE_FIELDS = frozenset(
+    (
+        "path",
+        "number",
+        "oshash",
+        "size",
+        "duration",
+        "codec",
+        "status",
+        "metadata_id",
+        "definition",
+        "has_external_subtitle",
+    )
+)
+
+
+def _apply_media_file_updates(media: MediaFile, updates: MediaFileUpdates) -> None:
+    """显式写入更新列; 未知键报错, 禁止 setattr 误改主键或外键.
+
+    `path` 由调用方处理 (改 path 时须同时回填相位列), 这里只写其余列.
+    用 TypedDict 键收窄赋值而非 ``.items()`` 解包: 后者把值宽化成 object, 每个赋值
+    都会触发 reportAttributeAccessIssue.
+    """
+    unknown = set(updates) - _MEDIA_UPDATE_FIELDS
+    if unknown:
+        raise ValueError(f"unsupported media file update field: {sorted(unknown)}")
+    if "number" in updates:
+        media.number = updates["number"]
+    if "oshash" in updates:
+        media.oshash = updates["oshash"]
+    if "size" in updates:
+        media.size = updates["size"]
+    if "duration" in updates:
+        media.duration = updates["duration"]
+    if "codec" in updates:
+        media.codec = updates["codec"]
+    if "status" in updates:
+        media.status = updates["status"]
+    if "metadata_id" in updates:
+        media.metadata_id = updates["metadata_id"]
+    if "definition" in updates:
+        media.definition = updates["definition"]
+    if "has_external_subtitle" in updates:
+        media.has_external_subtitle = updates["has_external_subtitle"]
+
+
 def file_phase_of(media: MediaFile) -> FilePhase:
     """从已落库列组装, 不再解析 path. 中字取文件名标记与同目录字幕的并集."""
     return FilePhase(
@@ -278,28 +324,10 @@ class MediaRepoMixin(RepositoryMixinBase):
             media = await session.get(MediaFile, media_id)
             if media is None:
                 return None
-            # 显式赋值, 禁止 setattr; 字段集由 MediaFileUpdates 与 MediaFile 静态对齐.
             if "path" in updates:
                 media.path = nfc_path(updates["path"])
                 _apply_path_phase(media)
-            if "number" in updates:
-                media.number = updates["number"]
-            if "oshash" in updates:
-                media.oshash = updates["oshash"]
-            if "size" in updates:
-                media.size = updates["size"]
-            if "duration" in updates:
-                media.duration = updates["duration"]
-            if "codec" in updates:
-                media.codec = updates["codec"]
-            if "status" in updates:
-                media.status = updates["status"]
-            if "metadata_id" in updates:
-                media.metadata_id = updates["metadata_id"]
-            if "definition" in updates:
-                media.definition = updates["definition"]
-            if "has_external_subtitle" in updates:
-                media.has_external_subtitle = updates["has_external_subtitle"]
+            _apply_media_file_updates(media, updates)
             media.updated_at = _utcnow()
             session.add(media)
             await session.commit()
@@ -327,9 +355,8 @@ class MediaRepoMixin(RepositoryMixinBase):
                 return MediaFilePathWrite(updated=None, occupant=None)
             media.path = target
             _apply_path_phase(media)
-            for key, value in (updates or {}).items():
-                if key != "path":
-                    setattr(media, key, value)
+            if updates is not None:
+                _apply_media_file_updates(media, updates)
             media.updated_at = _utcnow()
             session.add(media)
             await session.commit()

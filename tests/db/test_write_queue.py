@@ -38,11 +38,12 @@ class ObservedWriteLock(asyncio.Lock):
             self.queued.put_nowait(task)
         return await super().acquire()
 
-    async def expect_waiter(self, *writers: asyncio.Task[object]) -> None:
+    async def expect_waiter(self, *writers: asyncio.Task[object]) -> asyncio.Task[object]:
         waiting = asyncio.create_task(self.queued.get())
         try:
             await asyncio.wait((waiting, *writers), return_when=asyncio.FIRST_COMPLETED)
             assert waiting.done() and waiting.result() in writers, "写入未进入共享队列"
+            return waiting.result()
         finally:
             waiting.cancel()
             await asyncio.gather(waiting, return_exceptions=True)
@@ -239,6 +240,28 @@ async def test_cancelling_queued_resource_write_keeps_visible_state(
 
     await assert_snapshot()
     assert set(target.parent.iterdir()) == ({target} if record is not None else set())
+
+
+@pytest.mark.asyncio
+async def test_fork_write_methods_share_the_write_queue(resource_engine: AsyncEngine) -> None:
+    """分支新增的三个写方法与主写入路径共用同一把锁, 不在锁外借连接."""
+    lock = ObservedWriteLock()
+    repo = Repository(resource_engine, write_lock=lock)
+    async with asyncio.timeout(LOAD_TOLERANT_TIMEOUT), asyncio.TaskGroup() as tasks:
+        async with lock, resource_engine.begin() as holder:
+            await holder.exec_driver_sql("BEGIN IMMEDIATE")
+            writers = (
+                tasks.create_task(repo.upsert_name_mapping("ABC-123.mp4", "ABC-123")),
+                tasks.create_task(repo.mark_metadata_pending_writeback([1])),
+                tasks.create_task(repo.clear_metadata_pending_writeback([1])),
+            )
+            queued = {await lock.expect_waiter(*writers) for _ in writers}
+            assert queued == set(writers), "三个分支写方法未全部进入共享队列"
+            for writer in writers:
+                writer.cancel()
+        for writer in writers:
+            with pytest.raises(asyncio.CancelledError):
+                await writer
 
 
 @pytest.mark.asyncio

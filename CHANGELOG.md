@@ -12,7 +12,7 @@
 
 ### ⚠️ 升级注意
 
-- Alembic 链线性化为 `… → e23ae9ca4a36 → c9f4a7d1e3b2 → eb01f608de5b → 0c84b2258f8f → 335d6ba6c277 → <new_ensure_rev>`, 官方 v0.33.x 库可直接升级并幂等补齐分支 schema.
+- Alembic 链线性化为 `… → e23ae9ca4a36 → c9f4a7d1e3b2 → eb01f608de5b → 0c84b2258f8f → 335d6ba6c277 → 7653d7c203e7`, 官方 v0.33.x 库可直接升级并幂等补齐分支 schema.
 - 官方新增 `match_any` / `MetadataMatchGroup` 查询参数与媒体大小字段; 本地前端错误重试、返回顶部、写入本地按钮均已回迁.
 
 ## v0.33.1
